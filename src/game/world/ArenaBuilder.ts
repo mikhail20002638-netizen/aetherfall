@@ -22,6 +22,10 @@ export interface ArenaEnvironment {
 export class ArenaBuilder {
   private readonly textures = new TextureFactory();
   private readonly geometries = new Set<THREE.BufferGeometry>();
+  private readonly ownedObjects = new Set<THREE.Object3D>();
+  private hostScene: THREE.Scene | null = null;
+  private previousBackground: THREE.Scene['background'] = null;
+  private previousFog: THREE.Scene['fog'] = null;
   private readonly materials = new Set<THREE.Material>();
   private readonly animated: THREE.Material[] = [];
   private readonly windUniforms: Array<{ value: number }> = [];
@@ -57,17 +61,28 @@ export class ArenaBuilder {
     return this.material(new THREE.MeshBasicMaterial(parameters));
   }
 
+  private addOwned(scene: THREE.Scene, ...objects: THREE.Object3D[]): void {
+    for (const object of objects) {
+      this.addOwned(scene, object);
+      this.ownedObjects.add(object);
+    }
+  }
+
   private addMesh(scene: THREE.Scene, geometry: THREE.BufferGeometry, material: THREE.Material, position: THREE.Vector3): THREE.Mesh {
     const mesh = new THREE.Mesh(this.geometry(geometry), material);
     mesh.position.copy(position);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    scene.add(mesh);
+    this.addOwned(scene, mesh);
     this.shadowCasters.push(mesh);
     return mesh;
   }
 
   build(scene: THREE.Scene): ArenaEnvironment {
+    if (this.hostScene) throw new Error('ArenaBuilder can only build one live environment at a time.');
+    this.hostScene = scene;
+    this.previousBackground = scene.background;
+    this.previousFog = scene.fog;
     scene.background = new THREE.Color(0xf0b875);
     scene.fog = new THREE.Fog(0xd79c5b, 45, 118);
 
@@ -76,11 +91,11 @@ export class ArenaBuilder {
     this.sky = new THREE.Mesh(skyGeometry, skyMaterial);
     this.sky.name = 'eldoria-sunset-sky';
     this.sky.frustumCulled = false;
-    scene.add(this.sky);
+    this.addOwned(scene, this.sky);
     this.animated.push(skyMaterial);
 
     const ambient = new THREE.HemisphereLight(0xffe7c2, 0x47604d, 2.55);
-    scene.add(ambient);
+    this.addOwned(scene, ambient);
     const sun = new THREE.DirectionalLight(0xffd18a, 4.2);
     sun.position.set(-22, 31, 16);
     sun.castShadow = true;
@@ -93,13 +108,13 @@ export class ArenaBuilder {
     sun.shadow.bias = -0.00015;
     sun.shadow.normalBias = 0.025;
     sun.shadow.mapSize.set(1024, 1024);
-    scene.add(sun);
+    this.addOwned(scene, sun);
     const turquoiseFill = new THREE.DirectionalLight(0x7de7df, 1.65);
     turquoiseFill.position.set(20, 12, -16);
-    scene.add(turquoiseFill);
+    this.addOwned(scene, turquoiseFill);
     const warmRim = new THREE.PointLight(0xff9a52, 36, 50, 2);
     warmRim.position.set(-8, 7, -12);
-    scene.add(warmRim);
+    this.addOwned(scene, warmRim);
 
     this.createIslandPlatform(scene);
     this.createArchitecture(scene);
@@ -151,7 +166,7 @@ export class ArenaBuilder {
     platform.position.y = -1.0;
     platform.receiveShadow = true;
     platform.castShadow = true;
-    scene.add(platform);
+    this.addOwned(scene, platform);
 
     const lowerApron = new THREE.Mesh(
       this.geometry(new THREE.ExtrudeGeometry(this.octagon(19.25), {
@@ -162,7 +177,7 @@ export class ArenaBuilder {
     lowerApron.rotation.x = -Math.PI / 2;
     lowerApron.position.y = -1.42;
     lowerApron.receiveShadow = true;
-    scene.add(lowerApron);
+    this.addOwned(scene, lowerApron);
 
     const innerCourt = new THREE.Mesh(
       this.geometry(new THREE.ExtrudeGeometry(this.octagon(11.25), {
@@ -174,7 +189,7 @@ export class ArenaBuilder {
     innerCourt.position.y = -0.02;
     innerCourt.scale.setScalar(1);
     innerCourt.receiveShadow = true;
-    scene.add(innerCourt);
+    this.addOwned(scene, innerCourt);
 
     const goldRing = this.addMesh(
       scene,
@@ -198,7 +213,7 @@ export class ArenaBuilder {
       mark.rotation.y = -angle;
       innerRunes.add(mark);
     }
-    scene.add(innerRunes);
+    this.addOwned(scene, innerRunes);
 
     for (let index = 0; index < 8; index += 1) {
       const angle = (Math.PI * 2 * index) / 8 + Math.PI / 8;
@@ -210,7 +225,7 @@ export class ArenaBuilder {
       step.position.set(Math.cos(angle) * radiusToPlatform, -0.02, Math.sin(angle) * radiusToPlatform);
       step.rotation.y = -angle;
       step.receiveShadow = true;
-      scene.add(step);
+      this.addOwned(scene, step);
     }
 
     for (const x of [-1, 1]) {
@@ -224,7 +239,7 @@ export class ArenaBuilder {
       gallery.position.set(x * 13.4, 0.12, 0.2);
       gallery.rotation.z = x * -0.05;
       gallery.name = x < 0 ? 'west-side-gallery' : 'east-side-gallery';
-      scene.add(gallery);
+      this.addOwned(scene, gallery);
     }
   }
 
@@ -255,7 +270,7 @@ export class ArenaBuilder {
       collarTop.position.y = 2.94;
       group.add(column, base, capital, collar, collarTop);
       group.position.set(x, 0, z);
-      scene.add(group);
+      this.addOwned(scene, group);
       this.shadowCasters.push(group);
     }
 
@@ -271,7 +286,7 @@ export class ArenaBuilder {
     );
     arch.position.set(0, 0, -14.2);
     arch.name = 'eldoria-carved-portal-arch';
-    scene.add(arch);
+    this.addOwned(scene, arch);
     this.shadowCasters.push(arch);
 
     for (const x of [-2.2, 2.2]) {
@@ -285,7 +300,7 @@ export class ArenaBuilder {
         columnMaterial,
       );
       carvedPier.position.set(x, 0, -14.2);
-      scene.add(carvedPier);
+      this.addOwned(scene, carvedPier);
     }
 
     for (let index = 0; index < 16; index += 1) {
@@ -304,7 +319,7 @@ export class ArenaBuilder {
       tower.add(body);
       tower.position.set(Math.cos(angle) * towerRadius, -1.0, Math.sin(angle) * towerRadius);
       tower.scale.setScalar(1.15 + (index % 3) * 0.42);
-      scene.add(tower);
+      this.addOwned(scene, tower);
     }
 
     const carvedArchGeometry = this.geometry(new THREE.TorusGeometry(2.25, 0.12, 10, 64, Math.PI));
@@ -313,7 +328,7 @@ export class ArenaBuilder {
       brokenArch.position.set(side * 13.5, 2.55, -4.5);
       brokenArch.rotation.z = side < 0 ? Math.PI : 0;
       brokenArch.rotation.y = Math.PI / 2;
-      scene.add(brokenArch);
+      this.addOwned(scene, brokenArch);
     }
   }
 
@@ -364,7 +379,7 @@ export class ArenaBuilder {
       rune.position.y = 0.28;
       ruin.add(rune);
       ruin.position.set(obstacle.x, 0, obstacle.z);
-      scene.add(ruin);
+      this.addOwned(scene, ruin);
       this.shadowCasters.push(ruin);
     }
   }
@@ -376,7 +391,7 @@ export class ArenaBuilder {
     pool.position.y = -7.4;
     pool.name = 'eldoria-turquoise-waterfall-basin';
     pool.receiveShadow = false;
-    scene.add(pool);
+    this.addOwned(scene, pool);
     this.animated.push(waterMaterial);
 
     const waterfallMaterial = this.material(createWaterfallMaterial());
@@ -384,7 +399,7 @@ export class ArenaBuilder {
       const waterfall = new THREE.Mesh(this.geometry(new THREE.PlaneGeometry(2.3, 8.1, 10, 28)), waterfallMaterial);
       waterfall.position.set(x, -3.2, -18.0);
       waterfall.rotation.y = x * 0.012;
-      scene.add(waterfall);
+      this.addOwned(scene, waterfall);
     }
     this.animated.push(waterfallMaterial);
 
@@ -406,7 +421,7 @@ export class ArenaBuilder {
       rock.scale.set(1.2 + (index % 3) * 0.2, 1.3 + (index % 4) * 0.22, 1.1 + (index % 2) * 0.25);
       rock.rotation.set(index * 0.13, angle, index * 0.09);
       rock.castShadow = true;
-      scene.add(rock);
+      this.addOwned(scene, rock);
       this.shadowCasters.push(rock);
     }
 
@@ -417,12 +432,12 @@ export class ArenaBuilder {
     shoreline.rotation.x = Math.PI / 2;
     shoreline.position.y = -6.9;
     shoreline.scale.set(1.0, 0.92, 1.0);
-    scene.add(shoreline);
+    this.addOwned(scene, shoreline);
 
     for (const x of [-7, 7]) {
       const spray = new THREE.PointLight(0x47e0d1, 28, 13, 2);
       spray.position.set(x, -4.8, -15.5);
-      scene.add(spray);
+      this.addOwned(scene, spray);
     }
   }
 
@@ -469,7 +484,7 @@ export class ArenaBuilder {
     if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
     grass.castShadow = false;
     grass.receiveShadow = true;
-    scene.add(grass);
+    this.addOwned(scene, grass);
 
     const mossPatches = new THREE.Group();
     mossPatches.name = 'eldoria-moss-patches';
@@ -485,7 +500,7 @@ export class ArenaBuilder {
       patch.rotation.z = angle * 0.3;
       mossPatches.add(patch);
     }
-    scene.add(mossPatches);
+    this.addOwned(scene, mossPatches);
 
     const flowerMaterial = this.material(new THREE.PointsMaterial({ color: 0xf7b7a3, transparent: true, opacity: 0.92, size: 0.085, sizeAttenuation: true }));
     const petalPositions = new Float32Array(180 * 3);
@@ -498,7 +513,7 @@ export class ArenaBuilder {
     petalsGeometry.setAttribute('position', new THREE.Float32BufferAttribute(petalPositions, 3));
     const petals = new THREE.Points(petalsGeometry, flowerMaterial);
     petals.name = 'eldoria-floating-sakura-petals';
-    scene.add(petals);
+    this.addOwned(scene, petals);
   }
 
   private createBanners(scene: THREE.Scene): void {
@@ -528,7 +543,7 @@ export class ArenaBuilder {
       flag.add(pole, cloth, topRail);
       flag.position.set(x, -0.05, z);
       flag.rotation.y = rotation;
-      scene.add(flag);
+      this.addOwned(scene, flag);
     }
   }
 
@@ -560,10 +575,10 @@ export class ArenaBuilder {
       halo.position.y = 1.78;
       brazier.add(stand, bowl, flame, halo);
       brazier.position.set(x, 0, z);
-      scene.add(brazier);
+      this.addOwned(scene, brazier);
       const light = new THREE.PointLight(0xff8a36, 18, 10, 2);
       light.position.set(x, 2.2, z);
-      scene.add(light);
+      this.addOwned(scene, light);
     }
   }
 
@@ -597,7 +612,7 @@ export class ArenaBuilder {
       vessel.position.set(x, 0.02, z);
       vessel.rotation.y = angle;
       vessel.scale.setScalar(scale);
-      scene.add(vessel);
+      this.addOwned(scene, vessel);
       this.breakableProps.push({ group: vessel, x, z, radius: 0.66 * scale, active: true });
     }
   }
@@ -666,12 +681,12 @@ export class ArenaBuilder {
       shard.rotation.z = angle;
       portalGroup.add(shard);
     }
-    scene.add(portalGroup);
+    this.addOwned(scene, portalGroup);
     this.rotatingGroups.push(portalGroup);
 
     const portalLight = new THREE.PointLight(0x48ded7, 38, 22, 2);
     portalLight.position.set(0, 4.2, -15.4);
-    scene.add(portalLight);
+    this.addOwned(scene, portalLight);
   }
 
   private octagon(radius: number): THREE.Shape {
@@ -715,6 +730,15 @@ export class ArenaBuilder {
   private dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    for (const object of this.ownedObjects) object.removeFromParent();
+    this.ownedObjects.clear();
+    if (this.hostScene) {
+      this.hostScene.background = this.previousBackground;
+      this.hostScene.fog = this.previousFog;
+    }
+    this.hostScene = null;
+    this.previousBackground = null;
+    this.previousFog = null;
     for (const geometry of this.geometries) geometry.dispose();
     for (const material of this.materials) material.dispose();
     this.textures.dispose();
