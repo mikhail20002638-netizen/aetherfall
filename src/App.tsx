@@ -42,6 +42,7 @@ function App() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [signal, setSignal] = useState<GameSignal | null>(null);
   const [engineError, setEngineError] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -53,8 +54,10 @@ function App() {
         (nextSnapshot) => setSnapshot(nextSnapshot),
         (nextSignal) => {
           setSignal(nextSignal);
-          window.setTimeout(() => {
+          if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+          toastTimerRef.current = window.setTimeout(() => {
             setSignal((current) => current === nextSignal ? null : current);
+            toastTimerRef.current = null;
           }, 2600);
         },
       );
@@ -63,6 +66,8 @@ function App() {
       setEngineError(error instanceof Error ? error.message : 'Не удалось создать 3D-сцену.');
     }
     return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
       engine?.dispose();
       engineRef.current = null;
     };
