@@ -86,6 +86,51 @@ test('starts a run, pauses, changes settings without resuming, then resumes clea
   await expectNoPageErrors(page);
 });
 
+test('title screen and in-run HUD fit standard desktop resolutions', async ({ page }) => {
+  for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 1440, height: 900 },
+    { width: 1920, height: 1080 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const title = page.locator('.intro-screen');
+    const titleBounds = await title.boundingBox();
+    expect(titleBounds).not.toBeNull();
+    expect(titleBounds!.x).toBeGreaterThanOrEqual(0);
+    expect(titleBounds!.y).toBeGreaterThanOrEqual(0);
+    expect(titleBounds!.x + titleBounds!.width).toBeLessThanOrEqual(viewport.width);
+    expect(titleBounds!.y + titleBounds!.height).toBeLessThanOrEqual(viewport.height);
+
+    const overflow = await page.evaluate(() =>
+      document.documentElement.scrollWidth > window.innerWidth ||
+      document.documentElement.scrollHeight > window.innerHeight
+    );
+    expect(overflow).toBe(false);
+  }
+
+  await page.getByRole('button', { name: 'Войти в разлом' }).click();
+  for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 1440, height: 900 },
+    { width: 1920, height: 1080 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const hud = page.locator('.hud');
+    const skillBar = page.locator('.skill-bar');
+    const hudBounds = await hud.boundingBox();
+    const skillBounds = await skillBar.boundingBox();
+    expect(hudBounds).not.toBeNull();
+    expect(skillBounds).not.toBeNull();
+    expect(hudBounds!.x).toBeGreaterThanOrEqual(0);
+    expect(hudBounds!.x + hudBounds!.width).toBeLessThanOrEqual(viewport.width);
+    expect(skillBounds!.x).toBeGreaterThanOrEqual(0);
+    expect(skillBounds!.x + skillBounds!.width).toBeLessThanOrEqual(viewport.width);
+    expect(skillBounds!.y + skillBounds!.height).toBeLessThanOrEqual(viewport.height);
+  }
+
+  await expectNoPageErrors(page);
+});
+
 test('menu panels fit a narrow mobile viewport without horizontal overflow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Достижения' }).click();
