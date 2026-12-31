@@ -17,6 +17,10 @@ import { ETHER_BOLT, AETHER_NOVA } from './spells/SpellCatalog.js';
 import { UPGRADE_CATALOG } from './progression/UpgradeCatalog.js';
 import type { UpgradeId } from './progression/UpgradeCatalog.js';
 import { RunProgressionSystem } from './progression/RunProgressionSystem.js';
+import { GameSaveSystem } from './profile/GameSaveSystem.js';
+import { MetaProgressionSystem } from './profile/MetaProgressionSystem.js';
+import type { MetaUpgradeId } from './profile/MetaUpgradeCatalog.js';
+import type { MetaPurchaseResult } from './profile/MetaProgressionSystem.js';
 import {
   ARENA_OBSTACLES,
   ARENA_RADIUS,
@@ -121,8 +125,14 @@ export class GameEngine {
   private novaRadiusBonus = 0;
   private cooldownMultiplier = 1;
   private readonly progression = new RunProgressionSystem(UPGRADE_CATALOG);
+  private readonly saveSystem = new GameSaveSystem();
+  private readonly metaProgression = new MetaProgressionSystem(this.saveSystem);
   private score = 0;
   private bestScore = 0;
+  private runFinalized = false;
+  private runBankedShards = 0;
+  private enemiesDefeated = 0;
+  private bossesDefeated = 0;
   private wave = 0;
   private waveDelay = -1;
   private castCooldown = 0;
@@ -145,7 +155,11 @@ export class GameEngine {
   ) {
     this.onSnapshot = onSnapshot;
     this.onSignal = onSignal;
-    this.bestScore = this.readBestScore();
+    this.bestScore = this.metaProgression.getBestScore();
+    this.soundEnabled = this.metaProgression.getSoundEnabled();
+    this.applyPermanentBonuses();
+    this.health = this.maxHealth;
+    this.mana = this.maxMana;
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -287,9 +301,7 @@ export class GameEngine {
     this.player.position.set(0, 0, 0);
     this.player.rotation.set(0, 0, 0);
     this.animationController.reset();
-    this.maxHealth = 100;
-    this.maxMana = 100;
-    this.manaRegeneration = 9.5;
+    this.applyPermanentBonuses();
     this.movementSpeed = 6.4;
     this.boltDamageBonus = 0;
     this.novaDamageBonus = 0;
@@ -298,6 +310,10 @@ export class GameEngine {
     this.progression.reset();
     this.health = this.maxHealth;
     this.mana = this.maxMana;
+    this.runFinalized = false;
+    this.runBankedShards = 0;
+    this.enemiesDefeated = 0;
+    this.bossesDefeated = 0;
     this.score = 0;
     this.wave = 0;
     this.waveDelay = -1;
@@ -375,7 +391,38 @@ export class GameEngine {
   }
 
   setSoundEnabled(enabled: boolean): void {
-    this.soundEnabled = enabled;
+    const nextEnabled = Boolean(enabled);
+    if (this.soundEnabled === nextEnabled) return;
+    this.soundEnabled = nextEnabled;
+    this.metaProgression.setSoundEnabled(nextEnabled);
+    this.emitSnapshot(true);
+  }
+
+  purchaseMetaUpgrade(upgradeId: MetaUpgradeId): MetaPurchaseResult | null {
+    if (this.phase !== 'menu') return null;
+    const result = this.metaProgression.purchaseUpgrade(upgradeId);
+    if (result?.success) this.applyPermanentBonuses();
+    this.emitSnapshot(true);
+    return result;
+  }
+
+  private applyPermanentBonuses(): void {
+    const bonuses = this.metaProgression.getPermanentBonuses();
+    this.maxHealth = 100 + bonuses.maxHealth;
+    this.maxMana = 100 + bonuses.maxMana;
+    this.manaRegeneration = 9.5 + bonuses.manaRegeneration;
+  }
+
+  private finishRun(): void {
+    if (this.runFinalized) return;
+    this.runFinalized = true;
+    this.runBankedShards = this.metaProgression.recordRunEnd({
+      score: this.score,
+      wave: this.wave,
+      bossesDefeated: this.bossesDefeated,
+      enemiesDefeated: this.enemiesDefeated,
+    });
+    this.bestScore = this.metaProgression.getBestScore();
   }
 
   dispose(): void {
@@ -650,6 +697,7 @@ export class GameEngine {
           ? ENEMY_ARCHETYPES.brute
           : ENEMY_ARCHETYPES.stalker;
       if (archetype.id === 'warden') spawnedBoss = true;
+      this.metaProgression.unlockCodexEntry('enemy-' + archetype.id);
 
       let spawnFound = false;
       for (let attempt = 0; attempt < 8 && !spawnFound; attempt += 1) {
@@ -723,8 +771,11 @@ export class GameEngine {
     this.score += 35;
     if (this.score > this.bestScore) {
       this.bestScore = this.score;
-      this.writeBestScore();
+      this.metaProgression.recordBestScore(this.bestScore);
     }
+    this.enemiesDefeated += 1;
+    if (enemy.archetype.id === 'warden') this.bossesDefeated += 1;
+    this.metaProgression.unlockCodexEntry('enemy-' + enemy.archetype.id);
     this.mana = Math.min(this.maxMana, this.mana + 7);
     this.progression.gainExperience(enemy.archetype.experienceReward);
     if (this.progression.pendingLevelUps > 0) this.openUpgradePhase();
@@ -743,6 +794,7 @@ export class GameEngine {
     if (this.health <= 0) {
       this.animationController.trigger('death');
       this.transitionPhase('game-over');
+      this.finishRun();
       this.input.clear();
       this.onSignal({ type: 'toast', text: 'Свет мага угас. Разлом остался открытым.', tone: 'danger' });
     }
@@ -1209,6 +1261,7 @@ export class GameEngine {
     if (!force && this.lastSnapshotPhase !== this.phase && this.phase !== 'playing') return;
     this.lastSnapshotAt = now;
     this.lastSnapshotPhase = this.phase;
+    const metaSnapshot = this.metaProgression.getSnapshot();
     this.onSnapshot({
       phase: this.phase,
       health: this.health,
@@ -1220,23 +1273,9 @@ export class GameEngine {
       wave: this.wave,
       enemies: this.enemies.length,
       ...this.progression.getSnapshot(),
+      ...metaSnapshot,
+      runBankedShards: this.runBankedShards,
     });
-  }
-
-  private readBestScore(): number {
-    try {
-      return Number(window.localStorage.getItem('aetherfall-best') || 0);
-    } catch {
-      return 0;
-    }
-  }
-
-  private writeBestScore(): void {
-    try {
-      window.localStorage.setItem('aetherfall-best', String(this.bestScore));
-    } catch {
-      // The game remains playable when browser storage is unavailable.
-    }
   }
 
   private playTone(frequency: number, duration: number, wave: OscillatorType): void {
