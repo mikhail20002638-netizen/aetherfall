@@ -1342,10 +1342,6 @@ export class GameEngine {
     this.mana = this.maxMana;
   }
 
-  private readBestScore(): number {
-    return this.metaProgression.getSnapshot().bestScore;
-  }
-
   private writeBestScore(): void {
     this.metaProgression.setBestScore(this.bestScore);
   }

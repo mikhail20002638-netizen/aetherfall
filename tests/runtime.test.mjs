@@ -13,6 +13,7 @@ import { AETHER_NOVA, ETHER_BOLT } from '../src/game/spells/SpellCatalog.js';
 import { RunProgressionSystem } from '../src/game/progression/RunProgressionSystem.js';
 import { UPGRADE_CATALOG } from '../src/game/progression/UpgradeCatalog.js';
 import { MetaProgressionStore } from '../src/game/progression/MetaProgressionStore.js';
+import { AudioManager } from '../src/game/audio/AudioManager.js';
 
 test('SimulationClock starts at zero and clamps large frame deltas', () => {
   const clock = new SimulationClock(0.05);
@@ -516,4 +517,100 @@ test('MetaProgressionStore survives corrupt JSON and unavailable storage without
   unavailable.recordRun({ score: 10, kills: 2, wave: 1 });
   assert.equal(unavailable.getSnapshot().sigils, 1);
   assert.equal(unavailable.setBestScore(25), true);
+});
+
+
+function createMockAudioContext() {
+  const oscillators = [];
+  const gains = [];
+  const context = {
+    state: 'suspended',
+    currentTime: 1,
+    destination: {},
+    oscillators,
+    gains,
+    async resume() { this.state = 'running'; },
+    async suspend() { this.state = 'suspended'; },
+    async close() { this.state = 'closed'; },
+    createOscillator() {
+      const oscillator = {
+        type: 'sine',
+        frequency: {
+          setValueAtTime() {},
+          exponentialRampToValueAtTime() {},
+        },
+        onended: null,
+        started: false,
+        stopped: false,
+        disconnected: false,
+        connect() {},
+        disconnect() { this.disconnected = true; },
+        start() { this.started = true; },
+        stop() {
+          this.stopped = true;
+          this.onended?.();
+        },
+      };
+      oscillators.push(oscillator);
+      return oscillator;
+    },
+    createGain() {
+      const gain = {
+        gain: {
+          setValueAtTime() {},
+          exponentialRampToValueAtTime() {},
+        },
+        disconnected: false,
+        connect() {},
+        disconnect() { this.disconnected = true; },
+      };
+      gains.push(gain);
+      return gain;
+    },
+  };
+  return context;
+}
+
+test('AudioManager lazily creates sound, respects mute state, and disposes active nodes', async () => {
+  const context = createMockAudioContext();
+  let factoryCalls = 0;
+  const audio = new AudioManager(() => {
+    factoryCalls += 1;
+    return context;
+  });
+
+  assert.equal(audio.playTone(440, 0.12), true);
+  assert.equal(factoryCalls, 1);
+  assert.equal(context.oscillators.length, 1);
+  assert.equal(context.oscillators[0]?.started, true);
+
+  audio.setEnabled(false);
+  assert.equal(context.state, 'suspended');
+  assert.equal(audio.playTone(520, 0.1), false);
+  assert.equal(context.oscillators.length, 1);
+
+  audio.setEnabled(true);
+  assert.equal(context.state, 'running');
+  assert.equal(audio.playTone(680, 0.1, 'triangle'), true);
+  assert.equal(context.oscillators.length, 2);
+
+  audio.dispose();
+  assert.equal(context.state, 'closed');
+  assert.equal(audio.activeNodes.size, 0);
+  assert.ok(context.oscillators.every((oscillator) => oscillator.stopped && oscillator.disconnected));
+  assert.ok(context.gains.every((gain) => gain.disconnected));
+  assert.equal(audio.playTone(300, 0.1), false);
+});
+
+test('AudioManager rejects invalid frequencies and durations without creating a context', () => {
+  let factoryCalls = 0;
+  const audio = new AudioManager(() => {
+    factoryCalls += 1;
+    return createMockAudioContext();
+  });
+  assert.equal(audio.playTone(0, 0.1), false);
+  assert.equal(audio.playTone(300, 0), false);
+  assert.equal(audio.playTone(Number.NaN, 0.2), false);
+  assert.equal(factoryCalls, 0);
+  audio.dispose();
 });
