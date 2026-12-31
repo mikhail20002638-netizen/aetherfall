@@ -54,7 +54,7 @@ test('persists graphics and sound settings across a page reload', async ({ page 
   await page.getByRole('button', { name: 'Настройки' }).click();
   await page.getByRole('button', { name: 'Высокое' }).click();
   await expect(page.getByRole('button', { name: 'Высокое' })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Выключить звук' }).click();
+  await page.locator('.settings-sound-toggle').click();
   await expect(page.getByRole('button', { name: 'Включить звук' })).toBeVisible();
 
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('aetherfall-meta') ?? '{}'));
