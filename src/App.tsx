@@ -18,8 +18,13 @@ import {
 import { GameRuntime } from './game/GameRuntime';
 import type { GamePhase, GameSignal, GameSnapshot } from './game/types';
 import { ru } from './game/locale';
+import type { UpgradeId } from './game/progression/UpgradeCatalog.js';
 
 const initialSnapshot: GameSnapshot = {
+  level: 1,
+  experience: 0,
+  experienceToNext: 100,
+  upgradeChoices: [],
   phase: 'menu',
   health: 100,
   maxHealth: 100,
@@ -80,6 +85,7 @@ function App() {
   const startGame = () => engineRef.current?.start();
   const restartGame = () => engineRef.current?.restart();
   const togglePause = () => engineRef.current?.togglePause();
+  const chooseUpgrade = (id: UpgradeId) => engineRef.current?.chooseUpgrade(id);
 
   const phase: GamePhase = snapshot.phase;
 
@@ -112,6 +118,11 @@ function App() {
 
             {phase !== 'menu' && (
               <div className="run-meta">
+                <div className="meta-chip">
+                  <span className="meta-label">УРОВЕНЬ</span>
+                  <strong>{String(snapshot.level).padStart(2, '0')}</strong>
+                </div>
+                <div className="meta-divider" />
                 <div className="meta-chip">
                   <span className="meta-label">ВОЛНА</span>
                   <strong>{String(snapshot.wave).padStart(2, '0')}</strong>
@@ -161,6 +172,15 @@ function App() {
                   <div className="vital-copy">
                     <div className="vital-heading"><span>{ru.mana}</span><b>{Math.floor(snapshot.mana)} <i>/ {snapshot.maxMana}</i></b></div>
                     <div className="meter mana-meter"><span style={{ width: meterValue(snapshot.mana, snapshot.maxMana) + '%' }} /></div>
+                  </div>
+                </div>
+                <div className="experience-row">
+                  <div className="experience-heading">
+                    <span>ОПЫТ · УРОВЕНЬ {snapshot.level}</span>
+                    <b>{Math.floor(snapshot.experience)} / {snapshot.experienceToNext}</b>
+                  </div>
+                  <div className="meter experience-meter">
+                    <span style={{ width: meterValue(snapshot.experience, snapshot.experienceToNext) + '%' }} />
                   </div>
                 </div>
               </div>
@@ -213,6 +233,32 @@ function App() {
                 <span className="hint-label">{ru.pauseHint}</span>
               </div>
             </div>
+          )}
+
+          {phase === 'upgrade' && (
+            <section className="modal-backdrop upgrade-backdrop">
+              <div className="modal-card upgrade-card">
+                <div className="modal-emblem"><Sparkles size={22} /></div>
+                <p className="eyebrow">НОВАЯ СТУПЕНЬ СИЛЫ · УРОВЕНЬ {snapshot.level}</p>
+                <h2>Выбери усиление</h2>
+                <p className="modal-copy">Время остановлено. Выбери одну способность — она останется с тобой до конца этого забега.</p>
+                <div className="upgrade-grid">
+                  {snapshot.upgradeChoices.map((choice, index) => (
+                    <button
+                      key={choice.id}
+                      className="upgrade-choice"
+                      onClick={() => chooseUpgrade(choice.id)}
+                    >
+                      <span className="upgrade-index">УСИЛЕНИЕ 0{index + 1}</span>
+                      <strong>{choice.name}</strong>
+                      <span className="upgrade-description">{choice.description}</span>
+                      <span className="upgrade-select">Выбрать усиление <ChevronRight size={14} /></span>
+                    </button>
+                  ))}
+                </div>
+                <p className="upgrade-note">Пауза активна · Противники и таймеры не двигаются</p>
+              </div>
+            </section>
           )}
 
           {phase === 'paused' && (
