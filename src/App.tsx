@@ -40,7 +40,7 @@ const initialSnapshot: GameSnapshot = {
     bestScore: 0,
     completedRuns: 0,
     totalKills: 0,
-    settings: { soundEnabled: true, quality: 'medium' },
+    settings: { soundEnabled: true, quality: 'medium', volume: 0.72 },
     upgrades: [],
     codex: [],
   },
