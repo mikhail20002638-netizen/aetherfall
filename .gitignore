@@ -9,3 +9,4 @@ dist
 # Browser test output
 playwright-report/
 test-results/
+release/
