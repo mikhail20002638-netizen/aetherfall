@@ -31,6 +31,8 @@ export class ChronoHistory {
         !out || typeof out !== 'object' || this.count < 2) return false;
     const targetTime = currentTime - secondsAgo;
     const newestIndex = (this.nextIndex - 1 + this.capacity) % this.capacity;
+    const newestSample = this.samples[newestIndex];
+    if (currentTime - newestSample.time > this.sampleInterval * 2) return false;
     for (let offset = 0; offset < this.count; offset += 1) {
       const index = (newestIndex - offset + this.capacity) % this.capacity;
       const sample = this.samples[index];
