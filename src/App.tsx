@@ -32,6 +32,7 @@ const initialSnapshot: GameSnapshot = {
   mana: 100,
   maxMana: 100,
   score: 0,
+  kills: 0,
   bestScore: 0,
   wave: 0,
   enemies: 0,
@@ -438,9 +439,11 @@ function App() {
                 <p className="modal-copy">Но каждый осколок помнит свет, который ты принёс.</p>
                 <div className="run-result">
                   <div><span>ОСКОЛКИ</span><strong>{snapshot.score.toLocaleString('ru-RU')}</strong></div>
-                  <div><span>ДОСТИГНУТАЯ ВОЛНА</span><strong>{snapshot.wave}</strong></div>
+                  <div><span>СУЩНОСТИ</span><strong>{snapshot.kills}</strong></div>
+                  <div><span>ВОЛНА</span><strong>{snapshot.wave}</strong></div>
+                  <div><span>УРОВЕНЬ</span><strong>{snapshot.level}</strong></div>
                   <div><span>РЕКОРД</span><strong>{snapshot.bestScore.toLocaleString('ru-RU')}</strong></div>
-                <div><span>ПЕЧАТИ</span><strong>{snapshot.meta.sigils}</strong></div>
+                  <div><span>ПЕЧАТИ</span><strong>{snapshot.meta.sigils}</strong></div>
                 </div>
                 <button className="primary-button modal-primary" onClick={restartGame}>
                   <span className="button-icon"><RotateCcw size={15} /></span>

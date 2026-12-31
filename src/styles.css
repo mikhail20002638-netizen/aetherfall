@@ -160,7 +160,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .text-button { display: flex; align-items: center; gap: 7px; margin-top: 20px; padding: 8px 10px; border: 0; background: transparent; color: #8d9cb3; font-size: 10px; cursor: pointer; transition: color .2s ease; }
 .text-button:hover { color: #d6edf3; }
 .defeat-emblem { color: #ff9aab; border-color: rgba(255, 126, 157, .3); background: rgba(230, 77, 111, .1); }
-.run-result { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 24px; padding: 13px 5px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.run-result { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; margin: 0 0 24px; padding: 13px 5px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .run-result div { display: flex; flex-direction: column; gap: 6px; }
 .run-result span { color: #788aa3; font: 7px 'DM Mono', monospace; letter-spacing: .1em; }
 .run-result strong { color: #e6f4ff; font: 16px 'DM Mono', monospace; }
@@ -469,4 +469,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 @media (max-width: 640px) {
   .meta-stat-grid { grid-template-columns: 1fr; }
   .meta-stat-grid > div { flex-direction: row; justify-content: space-between; align-items: center; }
+}
+
+@media (max-width: 520px) {
+  .run-result { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

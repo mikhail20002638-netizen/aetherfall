@@ -53,6 +53,7 @@ export interface GameSnapshot {
   mana: number;
   maxMana: number;
   score: number;
+  kills: number;
   bestScore: number;
   wave: number;
   enemies: number;

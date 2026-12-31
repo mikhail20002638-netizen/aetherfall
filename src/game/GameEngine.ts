@@ -1353,6 +1353,7 @@ export class GameEngine {
       mana: this.mana,
       maxMana: this.maxMana,
       score: this.score,
+      kills: this.runKills,
       bestScore: this.bestScore,
       wave: this.wave,
       enemies: this.enemies.length,
