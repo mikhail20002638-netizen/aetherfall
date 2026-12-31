@@ -77,7 +77,6 @@ export class TextureFactory {
     const aoPixels = new Uint8ClampedArray(pixelCount * 4);
     const emissivePixels = new Uint8ClampedArray(pixelCount * 4);
     const base = new THREE.Color(palette.base);
-    const glow = new THREE.Color(palette.emissive);
 
     for (let y = 0; y < size; y += 1) {
       for (let x = 0; x < size; x += 1) {
