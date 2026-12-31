@@ -14,6 +14,9 @@ import type { EnemyAIState } from './systems/EnemyAISystem.js';
 import { ENEMY_ARCHETYPES } from './enemies/EnemyCatalog.js';
 import type { EnemyArchetype } from './enemies/EnemyCatalog.js';
 import { ETHER_BOLT, AETHER_NOVA } from './spells/SpellCatalog.js';
+import { UPGRADE_CATALOG } from './progression/UpgradeCatalog.js';
+import type { UpgradeId } from './progression/UpgradeCatalog.js';
+import { RunProgressionSystem } from './progression/RunProgressionSystem.js';
 import {
   ARENA_OBSTACLES,
   ARENA_RADIUS,
@@ -108,9 +111,16 @@ export class GameEngine {
   private readonly particleGeometry: THREE.SphereGeometry;
   private phase: GamePhase = 'menu';
   private health = 100;
-  private readonly maxHealth = 100;
+  private maxHealth = 100;
   private mana = 100;
-  private readonly maxMana = 100;
+  private maxMana = 100;
+  private manaRegeneration = 9.5;
+  private movementSpeed = 6.4;
+  private boltDamageBonus = 0;
+  private novaDamageBonus = 0;
+  private novaRadiusBonus = 0;
+  private cooldownMultiplier = 1;
+  private readonly progression = new RunProgressionSystem(UPGRADE_CATALOG);
   private score = 0;
   private bestScore = 0;
   private wave = 0;
@@ -279,6 +289,17 @@ export class GameEngine {
     this.animationController.reset();
     this.health = this.maxHealth;
     this.mana = this.maxMana;
+    this.maxHealth = 100;
+    this.maxMana = 100;
+    this.manaRegeneration = 9.5;
+    this.movementSpeed = 6.4;
+    this.boltDamageBonus = 0;
+    this.novaDamageBonus = 0;
+    this.novaRadiusBonus = 0;
+    this.cooldownMultiplier = 1;
+    this.progression.reset();
+    this.health = this.maxHealth;
+    this.mana = this.maxMana;
     this.score = 0;
     this.wave = 0;
     this.waveDelay = -1;
@@ -324,7 +345,7 @@ export class GameEngine {
 
   private transitionPhase(nextPhase: GamePhase): void {
     this.phase = this.stateMachine.transition(nextPhase);
-    this.pauseManager.setPaused(this.phase === 'menu' || this.phase === 'paused');
+    this.pauseManager.setPaused(this.phase === 'menu' || this.phase === 'paused' || this.phase === 'upgrade');
   }
 
   private update(delta: number): void {
@@ -334,7 +355,7 @@ export class GameEngine {
     this.specialCooldown = Math.max(0, this.specialCooldown - delta);
     this.dashTime = Math.max(0, this.dashTime - delta);
     this.invulnerability = Math.max(0, this.invulnerability - delta);
-    this.mana = Math.min(this.maxMana, this.mana + delta * 9.5);
+    this.mana = Math.min(this.maxMana, this.mana + delta * this.manaRegeneration);
 
     this.updatePlayer(delta);
     this.updateEnemies(delta);
@@ -373,8 +394,8 @@ export class GameEngine {
       movementX = this.dashDirection.x * delta * 18;
       movementZ = this.dashDirection.z * delta * 18;
     } else if (this.moveDirection.lengthSq() > 0) {
-      movementX = this.moveDirection.x * delta * 6.4;
-      movementZ = this.moveDirection.z * delta * 6.4;
+      movementX = this.moveDirection.x * delta * this.movementSpeed;
+      movementZ = this.moveDirection.z * delta * this.movementSpeed;
     }
 
     this.movementSystem.moveCircle(
@@ -648,6 +669,8 @@ export class GameEngine {
       this.writeBestScore();
     }
     this.mana = Math.min(this.maxMana, this.mana + 7);
+    this.progression.gainExperience(enemy.archetype.experienceReward);
+    if (this.progression.pendingLevelUps > 0) this.openUpgradePhase();
     this.onSignal({ type: 'toast', text: 'Эфирная сущность рассеяна · +35 осколков', tone: 'success' });
     this.playTone(740, 0.13, 'sine');
     this.emitSnapshot(true);
@@ -679,7 +702,7 @@ export class GameEngine {
     if (!projectile) return;
     projectile.active = true;
     projectile.life = ETHER_BOLT.lifetimeSeconds;
-    projectile.damage = ETHER_BOLT.damage;
+    projectile.damage = ETHER_BOLT.damage + this.boltDamageBonus;
     projectile.radius = ETHER_BOLT.radius;
     projectile.attackToken = this.damageSystem.createAttackToken();
     projectile.velocity.copy(direction).multiplyScalar(ETHER_BOLT.speed);
@@ -691,7 +714,7 @@ export class GameEngine {
     projectile.mesh.visible = true;
     projectile.mesh.scale.setScalar(1);
     this.mana -= ETHER_BOLT.manaCost;
-    this.castCooldown = ETHER_BOLT.cooldownSeconds;
+    this.castCooldown = ETHER_BOLT.cooldownSeconds * this.cooldownMultiplier;
     this.animationController.trigger('cast');
     this.playTone(580, 0.11, 'sine');
     this.emitSnapshot();
@@ -705,7 +728,7 @@ export class GameEngine {
     ) return;
 
     this.mana -= AETHER_NOVA.manaCost;
-    this.specialCooldown = AETHER_NOVA.cooldownSeconds;
+    this.specialCooldown = AETHER_NOVA.cooldownSeconds * this.cooldownMultiplier;
     this.novaLife = AETHER_NOVA.effectDurationSeconds;
     this.novaMesh.position.set(this.player.position.x, 0.075, this.player.position.z);
     this.novaMesh.scale.setScalar(0.35);
@@ -713,14 +736,15 @@ export class GameEngine {
     this.novaMesh.visible = true;
 
     const attackToken = this.damageSystem.createAttackToken();
-    const radiusSq = AETHER_NOVA.radius * AETHER_NOVA.radius;
+    const novaRadius = AETHER_NOVA.radius + this.novaRadiusBonus;
+    const radiusSq = novaRadius * novaRadius;
     for (let index = this.enemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.enemies[index];
       if (!enemy) continue;
       const dx = enemy.group.position.x - this.player.position.x;
       const dz = enemy.group.position.z - this.player.position.z;
       if (dx * dx + dz * dz > radiusSq) continue;
-      if (!this.damageSystem.apply(enemy, AETHER_NOVA.damage, attackToken)) continue;
+      if (!this.damageSystem.apply(enemy, AETHER_NOVA.damage + this.novaDamageBonus, attackToken)) continue;
       this.spawnBurst(enemy.group.position, 14);
       if (enemy.health <= 0) this.defeatEnemy(index);
     }
@@ -739,7 +763,7 @@ export class GameEngine {
     if (this.novaLife <= 0) return;
     this.novaLife = Math.max(0, this.novaLife - delta);
     const progress = 1 - this.novaLife / AETHER_NOVA.effectDurationSeconds;
-    const targetScale = AETHER_NOVA.radius / 0.82;
+    const targetScale = (AETHER_NOVA.radius + this.novaRadiusBonus) / 0.82;
     this.novaMesh.scale.setScalar(THREE.MathUtils.lerp(0.35, targetScale, progress));
     this.novaMaterial.opacity = 0.84 * (1 - progress);
     if (this.novaLife <= 0) this.novaMesh.visible = false;
@@ -1137,6 +1161,7 @@ export class GameEngine {
       bestScore: this.bestScore,
       wave: this.wave,
       enemies: this.enemies.length,
+      ...this.progression.getSnapshot(),
     });
   }
 
