@@ -458,8 +458,8 @@ test('MetaProgressionStore migrates version zero and clamps untrusted save value
   assert.equal(snapshot.upgrades.find((upgrade) => upgrade.id === 'reservoir')?.rank, 0);
   assert.equal(snapshot.upgrades.find((upgrade) => upgrade.id === 'spellcraft')?.rank, 1);
   assert.equal(snapshot.settings.soundEnabled, false);
-  assert.equal(snapshot.achievements.find((entry) => entry.id === 'first-step')?.unlocked, true);
-  assert.equal(snapshot.achievements.find((entry) => entry.id === 'hunter')?.progress, 2);
+  assert.equal(snapshot.achievements.find((entry) => entry.id === 'first-step')?.unlocked, false);
+  assert.equal(snapshot.achievements.find((entry) => entry.id === 'hunter')?.progress, 0);
   assert.equal(snapshot.achievements.find((entry) => entry.id === 'hunter')?.target, 25);
   assert.equal(snapshot.settings.quality, 'medium');
   assert.equal(snapshot.settings.volume, 0.72);
@@ -476,6 +476,8 @@ test('MetaProgressionStore unlocks persistent achievements and pays each reward 
   let snapshot = meta.getSnapshot();
   assert.equal(snapshot.achievements.find((entry) => entry.id === 'first-step')?.unlocked, true);
   assert.equal(snapshot.achievements.find((entry) => entry.id === 'hunter')?.unlocked, false);
+  assert.equal(snapshot.achievements.find((entry) => entry.id === 'hunter')?.progress, 2);
+  assert.equal(snapshot.achievements.find((entry) => entry.id === 'hunter')?.target, 25);
 
   const milestoneReward = meta.recordRun({ score: 400, kills: 24, bossKills: 1, wave: 10 });
   assert.equal(milestoneReward, 71);
