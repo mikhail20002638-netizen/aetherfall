@@ -1,3 +1,5 @@
+const TIMER_EPSILON = 1e-6;
+
 export const ENEMY_AI_PHASE = Object.freeze({
   APPROACH: 'approach',
   WINDUP: 'windup',
@@ -39,7 +41,8 @@ export class EnemyAISystem {
     if (state.phase === ENEMY_AI_PHASE.DEFEATED || state.phase === ENEMY_AI_PHASE.STUNNED) return null;
 
     if (state.phase === ENEMY_AI_PHASE.APPROACH) {
-      state.attackCooldown = Math.max(0, state.attackCooldown - deltaSeconds);
+      const remainingCooldown = state.attackCooldown - deltaSeconds;
+      state.attackCooldown = remainingCooldown <= TIMER_EPSILON ? 0 : remainingCooldown;
       if (targetDistance <= state.archetype.attackRange && state.attackCooldown <= 0) {
         state.phase = ENEMY_AI_PHASE.WINDUP;
         const useSecondary = state.archetype.id === 'warden' &&
@@ -62,7 +65,8 @@ export class EnemyAISystem {
       return null;
     }
 
-    state.timer = Math.max(0, state.timer - deltaSeconds);
+    const remainingTime = state.timer - deltaSeconds;
+    state.timer = remainingTime <= TIMER_EPSILON ? 0 : remainingTime;
     if (state.timer > 0) return null;
 
     if (state.phase === ENEMY_AI_PHASE.WINDUP) {
