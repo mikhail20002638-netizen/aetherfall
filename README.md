@@ -31,6 +31,7 @@ npm run dev
 Production-проверка:
 
 ```bash
+npm run typecheck
 npm run build
 npm run preview
 ```
@@ -51,5 +52,7 @@ React управляет HUD, меню и паузой. Движок отпра�
 
 ## Деплой
 
-Проект собирается в статические файлы. Для Vercel используй команду `npm run build` и каталог `dist`.
-Для GitHub Pages установи `base` в `vite.config.ts` равным `/aetherfall/`.
+GitHub Actions собирает проект при каждом push в `main` и публикует его на GitHub Pages.
+В настройках репозитория открой **Settings → Pages** и выбери **GitHub Actions** в качестве источника публикации.
+
+Vercel: команда сборки — `npm run build`, каталог — `dist`.

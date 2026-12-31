@@ -1,0 +1,935 @@
+import * as THREE from 'three';
+import type { GamePhase, GameSignal, GameSnapshot, SignalListener, SnapshotListener } from './types';
+
+interface Enemy {
+  group: THREE.Group;
+  core: THREE.Mesh;
+  warning: THREE.Mesh;
+  health: number;
+  speed: number;
+  attackCooldown: number;
+  telegraphTime: number;
+  phase: number;
+}
+
+interface Projectile {
+  mesh: THREE.Mesh;
+  velocity: THREE.Vector3;
+  life: number;
+  active: boolean;
+  damage: number;
+}
+
+interface Particle {
+  mesh: THREE.Mesh;
+  velocity: THREE.Vector3;
+  life: number;
+  maxLife: number;
+  active: boolean;
+}
+
+interface Relic {
+  group: THREE.Group;
+  phase: number;
+  height: number;
+}
+
+export class GameEngine {
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(42, 1, 0.1, 120);
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly geometries = new Set<THREE.BufferGeometry>();
+  private readonly materials = new Set<THREE.Material>();
+  private readonly keys = new Set<string>();
+  private readonly enemies: Enemy[] = [];
+  private readonly projectiles: Projectile[] = [];
+  private readonly particles: Particle[] = [];
+  private readonly relics: Relic[] = [];
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly pointer = new THREE.Vector2();
+  private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private readonly aimPoint = new THREE.Vector3(0, 0, 7);
+  private readonly moveDirection = new THREE.Vector3();
+  private readonly dashDirection = new THREE.Vector3();
+  private readonly cameraLookAt = new THREE.Vector3();
+  private readonly tempVector = new THREE.Vector3();
+  private readonly onSnapshot: SnapshotListener;
+  private readonly onSignal: SignalListener;
+  private readonly player: THREE.Group;
+  private readonly coreMaterial: THREE.MeshStandardMaterial;
+  private readonly enemyMaterialA: THREE.MeshStandardMaterial;
+  private readonly enemyMaterialB: THREE.MeshStandardMaterial;
+  private readonly enemyGlowMaterial: THREE.MeshBasicMaterial;
+  private readonly warningMaterial: THREE.MeshBasicMaterial;
+  private readonly projectileMaterial: THREE.MeshBasicMaterial;
+  private readonly particleMaterial: THREE.MeshBasicMaterial;
+  private readonly playerCore: THREE.Mesh;
+  private readonly playerCoreMaterial: THREE.MeshStandardMaterial;
+  private readonly relicGeometry: THREE.OctahedronGeometry;
+  private readonly floorRingGeometry: THREE.TorusGeometry;
+  private readonly enemyGeometry: THREE.OctahedronGeometry;
+  private readonly warningGeometry: THREE.RingGeometry;
+  private readonly projectileGeometry: THREE.SphereGeometry;
+  private readonly particleGeometry: THREE.SphereGeometry;
+  private phase: GamePhase = 'menu';
+  private health = 100;
+  private readonly maxHealth = 100;
+  private mana = 100;
+  private readonly maxMana = 100;
+  private score = 0;
+  private bestScore = 0;
+  private wave = 0;
+  private waveDelay = -1;
+  private castCooldown = 0;
+  private dashCooldown = 0;
+  private dashTime = 0;
+  private invulnerability = 0;
+  private dashRequested = false;
+  private gameTime = 0;
+  private previousFrame = 0;
+  private lastSnapshotAt = 0;
+  private lastSnapshotPhase: GamePhase = 'menu';
+  private animationFrame = 0;
+  private disposed = false;
+  private soundEnabled = true;
+  private audioContext: AudioContext | null = null;
+
+  constructor(
+    private readonly host: HTMLElement,
+    onSnapshot: SnapshotListener,
+    onSignal: SignalListener,
+  ) {
+    this.onSnapshot = onSnapshot;
+    this.onSignal = onSignal;
+    this.bestScore = this.readBestScore();
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    this.renderer.setSize(host.clientWidth || window.innerWidth, host.clientHeight || window.innerHeight);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.18;
+    this.renderer.domElement.className = 'world-renderer';
+    this.renderer.domElement.setAttribute('aria-label', 'Трёхмерная арена Aetherfall');
+    host.appendChild(this.renderer.domElement);
+
+    this.scene.background = new THREE.Color(0x070a13);
+    this.scene.fog = new THREE.FogExp2(0x080d19, 0.026);
+
+    this.relicGeometry = this.trackGeometry(new THREE.OctahedronGeometry(0.48, 0));
+    this.floorRingGeometry = this.trackGeometry(new THREE.TorusGeometry(1, 0.025, 8, 72));
+    this.enemyGeometry = this.trackGeometry(new THREE.OctahedronGeometry(0.72, 0));
+    this.warningGeometry = this.trackGeometry(new THREE.RingGeometry(2.35, 2.48, 48));
+    this.projectileGeometry = this.trackGeometry(new THREE.SphereGeometry(0.17, 10, 10));
+    this.particleGeometry = this.trackGeometry(new THREE.SphereGeometry(0.055, 6, 6));
+
+    this.coreMaterial = this.makeStandard({
+      color: 0x182b48,
+      roughness: 0.32,
+      metalness: 0.55,
+      emissive: 0x10385a,
+      emissiveIntensity: 0.8,
+    });
+    this.enemyMaterialA = this.makeStandard({
+      color: 0x48244f,
+      roughness: 0.25,
+      metalness: 0.25,
+      emissive: 0x8c2c9c,
+      emissiveIntensity: 1.1,
+    });
+    this.enemyMaterialB = this.makeStandard({
+      color: 0x253d60,
+      roughness: 0.25,
+      metalness: 0.3,
+      emissive: 0x267cbb,
+      emissiveIntensity: 1.15,
+    });
+    this.enemyGlowMaterial = this.makeBasic({ color: 0xff9bdb, transparent: true, opacity: 0.8 });
+    this.warningMaterial = this.makeBasic({ color: 0xff5b83, transparent: true, opacity: 0.78, side: THREE.DoubleSide });
+    this.projectileMaterial = this.makeBasic({ color: 0x8af6ff, transparent: true, opacity: 0.96 });
+    this.particleMaterial = this.makeBasic({ color: 0x8af6ff, transparent: true, opacity: 0.9 });
+    this.playerCoreMaterial = this.makeStandard({
+      color: 0x7ef4ff,
+      roughness: 0.18,
+      metalness: 0.25,
+      emissive: 0x1bbbd0,
+      emissiveIntensity: 2.3,
+    });
+
+    this.createWorld();
+    this.player = this.createPlayer();
+    this.scene.add(this.player);
+    this.playerCore = this.player.getObjectByName('player-core') as THREE.Mesh;
+    this.createPools();
+
+    this.camera.position.set(0, 25, 27);
+    this.camera.lookAt(0, 0, 0);
+    this.resize();
+    window.addEventListener('resize', this.resize);
+    window.addEventListener('keydown', this.handleKeyDown);
+    window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('blur', this.handleBlur);
+    this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
+    this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
+
+    this.previousFrame = performance.now();
+    this.emitSnapshot(true);
+    this.animationFrame = requestAnimationFrame(this.frame);
+  }
+
+  start(): void {
+    if (this.phase !== 'menu') return;
+    this.phase = 'playing';
+    this.spawnWave();
+    this.previousFrame = performance.now();
+    this.emitSnapshot(true);
+    this.playTone(440, 0.2, 'sine');
+  }
+
+  togglePause(): void {
+    if (this.phase === 'playing') {
+      this.phase = 'paused';
+      this.keys.clear();
+      this.emitSnapshot(true);
+      this.playTone(260, 0.09, 'sine');
+      return;
+    }
+    if (this.phase === 'paused') {
+      this.phase = 'playing';
+      this.previousFrame = performance.now();
+      this.emitSnapshot(true);
+      this.playTone(390, 0.1, 'sine');
+    }
+  }
+
+  restart(): void {
+    if (this.disposed) return;
+    for (const enemy of this.enemies) this.scene.remove(enemy.group);
+    this.enemies.length = 0;
+    for (const projectile of this.projectiles) {
+      projectile.active = false;
+      projectile.mesh.visible = false;
+    }
+    for (const particle of this.particles) {
+      particle.active = false;
+      particle.mesh.visible = false;
+    }
+    this.player.position.set(0, 0, 0);
+    this.player.rotation.set(0, 0, 0);
+    this.health = this.maxHealth;
+    this.mana = this.maxMana;
+    this.score = 0;
+    this.wave = 0;
+    this.waveDelay = -1;
+    this.castCooldown = 0;
+    this.dashCooldown = 0;
+    this.dashTime = 0;
+    this.invulnerability = 0;
+    this.dashRequested = false;
+    this.keys.clear();
+    this.phase = 'playing';
+    this.spawnWave();
+    this.previousFrame = performance.now();
+    this.emitSnapshot(true);
+    this.playTone(440, 0.18, 'triangle');
+  }
+
+  setSoundEnabled(enabled: boolean): void {
+    this.soundEnabled = enabled;
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    cancelAnimationFrame(this.animationFrame);
+    window.removeEventListener('resize', this.resize);
+    window.removeEventListener('keydown', this.handleKeyDown);
+    window.removeEventListener('keyup', this.handleKeyUp);
+    window.removeEventListener('blur', this.handleBlur);
+    this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
+    this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
+    this.scene.clear();
+    for (const geometry of this.geometries) geometry.dispose();
+    for (const material of this.materials) material.dispose();
+    this.geometries.clear();
+    this.materials.clear();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.renderer.domElement.remove();
+    if (this.audioContext) void this.audioContext.close();
+    this.keys.clear();
+  }
+
+  private readonly frame = (timestamp: number): void => {
+    if (this.disposed) return;
+    const rawDelta = Math.max(0, (timestamp - this.previousFrame) / 1000);
+    this.previousFrame = timestamp;
+    const delta = Math.min(rawDelta, 0.05);
+    if (this.phase === 'playing') this.update(delta);
+    this.renderer.render(this.scene, this.camera);
+    this.animationFrame = requestAnimationFrame(this.frame);
+  };
+
+  private update(delta: number): void {
+    this.gameTime += delta;
+    this.castCooldown = Math.max(0, this.castCooldown - delta);
+    this.dashCooldown = Math.max(0, this.dashCooldown - delta);
+    this.dashTime = Math.max(0, this.dashTime - delta);
+    this.invulnerability = Math.max(0, this.invulnerability - delta);
+    this.mana = Math.min(this.maxMana, this.mana + delta * 9.5);
+
+    this.updatePlayer(delta);
+    this.updateEnemies(delta);
+    this.updateProjectiles(delta);
+    this.updateParticles(delta);
+    this.updateRelics();
+    this.updateCamera(delta);
+    this.updateWaveTimer(delta);
+    this.emitSnapshot();
+  }
+
+  private updatePlayer(delta: number): void {
+    this.moveDirection.set(0, 0, 0);
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) this.moveDirection.z -= 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) this.moveDirection.z += 1;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) this.moveDirection.x -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) this.moveDirection.x += 1;
+    if (this.moveDirection.lengthSq() > 0) this.moveDirection.normalize();
+
+    if (this.dashRequested && this.dashCooldown <= 0) {
+      this.dashDirection.copy(this.moveDirection);
+      if (this.dashDirection.lengthSq() < 0.01) {
+        this.dashDirection.subVectors(this.aimPoint, this.player.position).setY(0);
+        if (this.dashDirection.lengthSq() < 0.01) this.dashDirection.set(0, 0, -1);
+        this.dashDirection.normalize();
+      }
+      this.dashTime = 0.19;
+      this.dashCooldown = 1.05;
+      this.invulnerability = 0.33;
+      this.spawnBurst(this.player.position, 10);
+      this.playTone(680, 0.11, 'triangle');
+    }
+    this.dashRequested = false;
+
+    if (this.dashTime > 0) {
+      this.player.position.addScaledVector(this.dashDirection, delta * 18);
+    } else if (this.moveDirection.lengthSq() > 0) {
+      this.player.position.addScaledVector(this.moveDirection, delta * 6.4);
+    }
+
+    const radius = Math.hypot(this.player.position.x, this.player.position.z);
+    const boundary = 16.35;
+    if (radius > boundary) {
+      this.player.position.x = (this.player.position.x / radius) * boundary;
+      this.player.position.z = (this.player.position.z / radius) * boundary;
+    }
+
+    this.player.position.y = Math.sin(this.gameTime * 2.3) * 0.055;
+    const lookX = this.aimPoint.x - this.player.position.x;
+    const lookZ = this.aimPoint.z - this.player.position.z;
+    this.player.rotation.y = Math.atan2(lookX, lookZ);
+    this.playerCore.rotation.y += delta * 1.9;
+    this.playerCore.rotation.x = Math.sin(this.gameTime * 2.1) * 0.14;
+    const glow = this.invulnerability > 0 ? 3.8 : 2.3;
+    this.playerCoreMaterial.emissiveIntensity = THREE.MathUtils.lerp(
+      this.playerCoreMaterial.emissiveIntensity,
+      glow,
+      delta * 9,
+    );
+  }
+
+  private updateEnemies(delta: number): void {
+    for (const enemy of this.enemies) {
+      const dx = this.player.position.x - enemy.group.position.x;
+      const dz = this.player.position.z - enemy.group.position.z;
+      const distanceSq = dx * dx + dz * dz;
+      const distance = Math.sqrt(distanceSq);
+
+      enemy.group.position.y = 0.12 + Math.sin(this.gameTime * 2.5 + enemy.phase) * 0.12;
+      enemy.core.rotation.x += delta * 0.7;
+      enemy.core.rotation.y += delta * 1.2;
+
+      if (enemy.telegraphTime > 0) {
+        enemy.telegraphTime -= delta;
+        const pulse = 1 + Math.sin(this.gameTime * 18) * 0.055;
+        enemy.warning.scale.setScalar(pulse);
+        enemy.warning.visible = true;
+        if (enemy.telegraphTime <= 0) {
+          enemy.warning.visible = false;
+          enemy.attackCooldown = 1.3;
+          if (distance < 2.95 && this.invulnerability <= 0) this.damagePlayer(17);
+          this.playTone(150, 0.16, 'sawtooth');
+        }
+      } else {
+        enemy.warning.visible = false;
+        enemy.attackCooldown = Math.max(0, enemy.attackCooldown - delta);
+        if (distance > 2.45) {
+          const inverse = distance > 0.001 ? 1 / distance : 0;
+          enemy.group.position.x += dx * inverse * enemy.speed * delta;
+          enemy.group.position.z += dz * inverse * enemy.speed * delta;
+        }
+        if (distance < 3.35 && enemy.attackCooldown <= 0) {
+          enemy.telegraphTime = 0.92;
+          enemy.warning.visible = true;
+          enemy.warning.scale.setScalar(1);
+        }
+      }
+
+      const arenaDistance = Math.hypot(enemy.group.position.x, enemy.group.position.z);
+      if (arenaDistance > 17.05) {
+        enemy.group.position.x *= 17.05 / arenaDistance;
+        enemy.group.position.z *= 17.05 / arenaDistance;
+      }
+    }
+  }
+
+  private updateProjectiles(delta: number): void {
+    for (const projectile of this.projectiles) {
+      if (!projectile.active) continue;
+      projectile.life -= delta;
+      projectile.mesh.position.addScaledVector(projectile.velocity, delta);
+      projectile.mesh.rotation.x += delta * 5;
+      projectile.mesh.rotation.y += delta * 7;
+
+      if (projectile.life <= 0) {
+        projectile.active = false;
+        projectile.mesh.visible = false;
+        continue;
+      }
+
+      let collided = false;
+      for (let index = this.enemies.length - 1; index >= 0; index -= 1) {
+        const enemy = this.enemies[index];
+        if (!enemy) continue;
+        const dx = projectile.mesh.position.x - enemy.group.position.x;
+        const dz = projectile.mesh.position.z - enemy.group.position.z;
+        if (dx * dx + dz * dz < 1.12) {
+          enemy.health -= projectile.damage;
+          this.spawnBurst(enemy.group.position, 8);
+          projectile.active = false;
+          projectile.mesh.visible = false;
+          collided = true;
+          this.playTone(300, 0.055, 'sine');
+          if (enemy.health <= 0) this.defeatEnemy(index);
+          break;
+        }
+      }
+      if (collided) continue;
+    }
+  }
+
+  private updateParticles(delta: number): void {
+    for (const particle of this.particles) {
+      if (!particle.active) continue;
+      particle.life -= delta;
+      if (particle.life <= 0) {
+        particle.active = false;
+        particle.mesh.visible = false;
+        continue;
+      }
+      particle.velocity.y -= delta * 2.1;
+      particle.mesh.position.addScaledVector(particle.velocity, delta);
+      particle.mesh.scale.setScalar(Math.max(0.025, particle.life / particle.maxLife) * 0.9);
+    }
+  }
+
+  private updateRelics(): void {
+    for (const relic of this.relics) {
+      relic.group.rotation.y += 0.006;
+      relic.group.rotation.z += 0.0025;
+      relic.group.position.y = relic.height + Math.sin(this.gameTime * 1.1 + relic.phase) * 0.18;
+    }
+  }
+
+  private updateCamera(delta: number): void {
+    const targetX = this.player.position.x * 0.34;
+    const targetZ = 25.8 + this.player.position.z * 0.34;
+    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, targetX, 2.8, delta);
+    this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, targetZ, 2.8, delta);
+    this.cameraLookAt.set(this.player.position.x * 0.24, 0, this.player.position.z * 0.24);
+    this.camera.lookAt(this.cameraLookAt);
+  }
+
+  private updateWaveTimer(delta: number): void {
+    if (this.enemies.length > 0 || this.phase !== 'playing') return;
+    if (this.waveDelay < 0) {
+      this.waveDelay = 2.4;
+      this.onSignal({ type: 'toast', text: 'Волна отражена. Разлом собирает новую тень…', tone: 'success' });
+    }
+    this.waveDelay -= delta;
+    if (this.waveDelay <= 0) this.spawnWave();
+  }
+
+  private spawnWave(): void {
+    this.wave += 1;
+    const count = Math.min(2 + this.wave, 8);
+    for (let index = 0; index < count; index += 1) {
+      const angle = (Math.PI * 2 * index) / count + Math.random() * 0.32;
+      const radius = 11.5 + Math.random() * 3.2;
+      const group = new THREE.Group();
+      const core = new THREE.Mesh(this.enemyGeometry, this.wave % 2 === 0 ? this.enemyMaterialB : this.enemyMaterialA);
+      core.scale.set(1, 1.18, 1);
+      const shell = new THREE.Mesh(this.relicGeometry, this.enemyGlowMaterial);
+      shell.scale.setScalar(0.48);
+      shell.rotation.set(0.4, 0.2, 0.3);
+      group.add(core, shell);
+
+      const warning = new THREE.Mesh(this.warningGeometry, this.warningMaterial);
+      warning.rotation.x = -Math.PI / 2;
+      warning.position.y = 0.035;
+      warning.visible = false;
+      group.add(warning);
+
+      group.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+      this.scene.add(group);
+      this.enemies.push({
+        group,
+        core,
+        warning,
+        health: 58 + this.wave * 13,
+        speed: Math.min(2.1 + this.wave * 0.075, 3.25),
+        attackCooldown: 0.5 + Math.random() * 0.9,
+        telegraphTime: 0,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+    this.onSignal({
+      type: 'toast',
+      text: 'Волна ' + this.wave + ' — сущности чувствуют твоё присутствие.',
+      tone: 'info',
+    });
+    this.emitSnapshot(true);
+    this.playTone(520, 0.2, 'triangle');
+  }
+
+  private defeatEnemy(index: number): void {
+    const enemy = this.enemies[index];
+    if (!enemy) return;
+    this.spawnBurst(enemy.group.position, 18);
+    this.scene.remove(enemy.group);
+    this.enemies.splice(index, 1);
+    this.score += 35;
+    if (this.score > this.bestScore) {
+      this.bestScore = this.score;
+      this.writeBestScore();
+    }
+    this.mana = Math.min(this.maxMana, this.mana + 7);
+    this.onSignal({ type: 'toast', text: 'Эфирная сущность рассеяна · +35 осколков', tone: 'success' });
+    this.playTone(740, 0.13, 'sine');
+    this.emitSnapshot(true);
+  }
+
+  private damagePlayer(amount: number): void {
+    if (this.invulnerability > 0 || this.phase !== 'playing') return;
+    this.health = Math.max(0, this.health - amount);
+    this.invulnerability = 0.38;
+    this.onSignal({ type: 'toast', text: 'Эхо разлома коснулось тебя: −' + amount, tone: 'danger' });
+    this.playTone(110, 0.2, 'triangle');
+    if (this.health <= 0) {
+      this.phase = 'game-over';
+      this.keys.clear();
+      this.onSignal({ type: 'toast', text: 'Свет мага угас. Разлом остался открытым.', tone: 'danger' });
+    }
+    this.emitSnapshot(true);
+  }
+
+  private cast(): void {
+    if (this.phase !== 'playing' || this.castCooldown > 0 || this.mana < 18) return;
+    const direction = this.tempVector.subVectors(this.aimPoint, this.player.position).setY(0);
+    if (direction.lengthSq() < 0.01) direction.set(0, 0, -1);
+    direction.normalize();
+
+    const projectile = this.projectiles.find((entry) => !entry.active);
+    if (!projectile) return;
+    projectile.active = true;
+    projectile.life = 1.35;
+    projectile.damage = 38;
+    projectile.velocity.copy(direction).multiplyScalar(18);
+    projectile.mesh.position.set(
+      this.player.position.x + direction.x * 0.82,
+      1.12,
+      this.player.position.z + direction.z * 0.82,
+    );
+    projectile.mesh.visible = true;
+    projectile.mesh.scale.setScalar(1);
+    this.mana -= 18;
+    this.castCooldown = 0.31;
+    this.playTone(580, 0.11, 'sine');
+    this.emitSnapshot();
+  }
+
+  private spawnBurst(position: THREE.Vector3, amount: number): void {
+    let created = 0;
+    for (const particle of this.particles) {
+      if (particle.active) continue;
+      particle.active = true;
+      particle.life = 0.42 + Math.random() * 0.38;
+      particle.maxLife = particle.life;
+      particle.mesh.visible = true;
+      particle.mesh.position.set(
+        position.x + (Math.random() - 0.5) * 0.36,
+        Math.max(0.25, position.y + 0.8),
+        position.z + (Math.random() - 0.5) * 0.36,
+      );
+      particle.velocity.set(
+        (Math.random() - 0.5) * 7.5,
+        2 + Math.random() * 5,
+        (Math.random() - 0.5) * 7.5,
+      );
+      particle.mesh.scale.setScalar(0.85);
+      created += 1;
+      if (created >= amount) break;
+    }
+  }
+
+  private createPools(): void {
+    for (let index = 0; index < 24; index += 1) {
+      const mesh = new THREE.Mesh(this.projectileGeometry, this.projectileMaterial);
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.projectiles.push({ mesh, velocity: new THREE.Vector3(), life: 0, active: false, damage: 38 });
+    }
+    for (let index = 0; index < 72; index += 1) {
+      const mesh = new THREE.Mesh(this.particleGeometry, this.particleMaterial);
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.particles.push({
+        mesh,
+        velocity: new THREE.Vector3(),
+        life: 0,
+        maxLife: 1,
+        active: false,
+      });
+    }
+  }
+
+  private createWorld(): void {
+    const hemisphere = new THREE.HemisphereLight(0x8bbdff, 0x100b20, 2.05);
+    this.scene.add(hemisphere);
+
+    const moon = new THREE.DirectionalLight(0xb7d8ff, 2.2);
+    moon.position.set(-7, 16, 8);
+    this.scene.add(moon);
+
+    const violet = new THREE.PointLight(0x7e4dff, 65, 34, 2);
+    violet.position.set(0, 5, -2);
+    this.scene.add(violet);
+
+    const cyan = new THREE.PointLight(0x2ad9ec, 48, 27, 2);
+    cyan.position.set(-9, 3, 5);
+    this.scene.add(cyan);
+
+    const floorGeometry = this.trackGeometry(new THREE.CircleGeometry(21.5, 96));
+    const floorMaterial = this.makeStandard({
+      color: 0x101827,
+      roughness: 0.83,
+      metalness: 0.22,
+      emissive: 0x081329,
+      emissiveIntensity: 0.42,
+    });
+    const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.16;
+    this.scene.add(floor);
+
+    const outerGeometry = this.trackGeometry(new THREE.TorusGeometry(20.1, 0.15, 12, 144));
+    const outer = new THREE.Mesh(
+      outerGeometry,
+      this.makeBasic({ color: 0x2c8ea8, transparent: true, opacity: 0.7 }),
+    );
+    outer.rotation.x = Math.PI / 2;
+    outer.position.y = 0.03;
+    this.scene.add(outer);
+
+    const inlayGeometry = this.trackGeometry(new THREE.TorusGeometry(12.2, 0.035, 8, 120));
+    const inlay = new THREE.Mesh(
+      inlayGeometry,
+      this.makeBasic({ color: 0x4d5c9b, transparent: true, opacity: 0.48 }),
+    );
+    inlay.rotation.x = Math.PI / 2;
+    inlay.position.y = -0.035;
+    this.scene.add(inlay);
+
+    const centerGeometry = this.trackGeometry(new THREE.CircleGeometry(5.2, 64));
+    const center = new THREE.Mesh(
+      centerGeometry,
+      this.makeStandard({ color: 0x11182a, roughness: 0.55, metalness: 0.48, emissive: 0x11223b, emissiveIntensity: 0.75 }),
+    );
+    center.rotation.x = -Math.PI / 2;
+    center.position.y = -0.105;
+    this.scene.add(center);
+
+    const runeGeometry = this.trackGeometry(new THREE.TorusGeometry(3.9, 0.035, 8, 96));
+    const rune = new THREE.Mesh(
+      runeGeometry,
+      this.makeBasic({ color: 0x61dbe8, transparent: true, opacity: 0.54 }),
+    );
+    rune.rotation.x = Math.PI / 2;
+    rune.position.y = -0.035;
+    this.scene.add(rune);
+
+    const pillarGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.48, 0.65, 3.4, 7));
+    const pillarMaterial = this.makeStandard({
+      color: 0x1c2638,
+      roughness: 0.68,
+      metalness: 0.35,
+      emissive: 0x12182b,
+      emissiveIntensity: 0.55,
+    });
+    const capGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.62, 0.62, 0.2, 7));
+    const capMaterial = this.makeStandard({ color: 0x32435c, roughness: 0.45, metalness: 0.62 });
+    const columnGlow = this.makeBasic({ color: 0x4acfe2, transparent: true, opacity: 0.52 });
+
+    for (let index = 0; index < 8; index += 1) {
+      const angle = (Math.PI * 2 * index) / 8 + Math.PI / 8;
+      const radius = 17.8;
+      const x = Math.cos(angle) * radius;
+      const z = Math.sin(angle) * radius;
+      const pillar = new THREE.Group();
+      const body = new THREE.Mesh(pillarGeometry, pillarMaterial);
+      body.position.y = 1.55;
+      const cap = new THREE.Mesh(capGeometry, capMaterial);
+      cap.position.y = 3.28;
+      const foot = new THREE.Mesh(capGeometry, capMaterial);
+      foot.position.y = 0.05;
+      const band = new THREE.Mesh(this.floorRingGeometry, columnGlow);
+      band.scale.setScalar(0.53);
+      band.position.y = 2.48;
+      pillar.add(body, cap, foot, band);
+      pillar.position.set(x, 0, z);
+      this.scene.add(pillar);
+    }
+
+    for (let index = 0; index < 14; index += 1) {
+      const angle = (Math.PI * 2 * index) / 14 + 0.18;
+      const radius = 7.1 + (index % 3) * 0.8;
+      const group = new THREE.Group();
+      const crystal = new THREE.Mesh(
+        this.relicGeometry,
+        index % 2 === 0 ? this.playerCoreMaterial : this.enemyMaterialB,
+      );
+      crystal.scale.set(0.7, 1.2, 0.7);
+      const halo = new THREE.Mesh(
+        this.floorRingGeometry,
+        this.makeBasic({ color: 0x407fba, transparent: true, opacity: 0.3 }),
+      );
+      halo.scale.setScalar(0.7);
+      halo.rotation.x = Math.PI / 2;
+      halo.position.y = -0.25;
+      group.add(crystal, halo);
+      group.position.set(Math.cos(angle) * radius, 1.1 + (index % 4) * 0.18, Math.sin(angle) * radius);
+      this.scene.add(group);
+      this.relics.push({ group, phase: index * 0.7, height: group.position.y });
+    }
+
+    const starGeometry = this.trackGeometry(new THREE.BufferGeometry());
+    const starPositions = new Float32Array(240 * 3);
+    for (let index = 0; index < 240; index += 1) {
+      starPositions[index * 3] = (Math.random() - 0.5) * 95;
+      starPositions[index * 3 + 1] = 8 + Math.random() * 32;
+      starPositions[index * 3 + 2] = (Math.random() - 0.5) * 95;
+    }
+    starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
+    const stars = new THREE.Points(
+      starGeometry,
+      this.makeBasic({ color: 0x7691bf, transparent: true, opacity: 0.58, size: 0.075, sizeAttenuation: true }),
+    );
+    this.scene.add(stars);
+  }
+
+  private createPlayer(): THREE.Group {
+    const group = new THREE.Group();
+    const robeGeometry = this.trackGeometry(new THREE.ConeGeometry(0.62, 1.55, 9));
+    const robe = new THREE.Mesh(
+      robeGeometry,
+      this.makeStandard({ color: 0x17223b, roughness: 0.62, metalness: 0.18, emissive: 0x10182e, emissiveIntensity: 0.5 }),
+    );
+    robe.position.y = 0.82;
+    const mantleGeometry = this.trackGeometry(new THREE.SphereGeometry(0.47, 12, 10));
+    const mantle = new THREE.Mesh(
+      mantleGeometry,
+      this.makeStandard({ color: 0x293d5c, roughness: 0.48, metalness: 0.28 }),
+    );
+    mantle.scale.set(1, 0.62, 0.92);
+    mantle.position.y = 1.42;
+
+    const headGeometry = this.trackGeometry(new THREE.SphereGeometry(0.28, 12, 10));
+    const head = new THREE.Mesh(
+      headGeometry,
+      this.makeStandard({ color: 0x9a8b9b, roughness: 0.75, metalness: 0.05 }),
+    );
+    head.position.y = 1.76;
+
+    const hatGeometry = this.trackGeometry(new THREE.ConeGeometry(0.39, 0.78, 9));
+    const hat = new THREE.Mesh(
+      hatGeometry,
+      this.makeStandard({ color: 0x101a2d, roughness: 0.52, metalness: 0.24, emissive: 0x18254b, emissiveIntensity: 0.42 }),
+    );
+    hat.position.y = 2.23;
+    hat.rotation.z = -0.12;
+
+    const brimGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.48, 0.48, 0.065, 12));
+    const brim = new THREE.Mesh(
+      brimGeometry,
+      this.makeStandard({ color: 0x34425f, roughness: 0.4, metalness: 0.35 }),
+    );
+    brim.position.y = 1.93;
+
+    const staffGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.045, 0.065, 2.05, 7));
+    const staff = new THREE.Mesh(
+      staffGeometry,
+      this.makeStandard({ color: 0x65513f, roughness: 0.72, metalness: 0.12 }),
+    );
+    staff.position.set(0.68, 0.99, -0.03);
+    staff.rotation.z = -0.13;
+
+    const staffCrystal = new THREE.Mesh(this.relicGeometry, this.playerCoreMaterial);
+    staffCrystal.scale.setScalar(0.34);
+    staffCrystal.position.set(0.8, 2.05, -0.03);
+    staffCrystal.name = 'player-core';
+
+    const beltGeometry = this.trackGeometry(new THREE.TorusGeometry(0.39, 0.035, 7, 24));
+    const belt = new THREE.Mesh(
+      beltGeometry,
+      this.makeBasic({ color: 0x75dce8, transparent: true, opacity: 0.8 }),
+    );
+    belt.rotation.x = Math.PI / 2;
+    belt.position.y = 0.58;
+
+    group.add(robe, mantle, head, hat, brim, staff, staffCrystal, belt);
+    group.scale.setScalar(0.95);
+    return group;
+  }
+
+  private makeStandard(parameters: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
+    const material = new THREE.MeshStandardMaterial(parameters);
+    this.materials.add(material);
+    return material;
+  }
+
+  private makeBasic(parameters: THREE.MeshBasicMaterialParameters): THREE.MeshBasicMaterial {
+    const material = new THREE.MeshBasicMaterial(parameters);
+    this.materials.add(material);
+    return material;
+  }
+
+  private trackGeometry<T extends THREE.BufferGeometry>(geometry: T): T {
+    this.geometries.add(geometry);
+    return geometry;
+  }
+
+  private readonly resize = (): void => {
+    if (this.disposed) return;
+    const width = Math.max(1, this.host.clientWidth || window.innerWidth);
+    const height = Math.max(1, this.host.clientHeight || window.innerHeight);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height, false);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  };
+
+  private readonly handlePointerMove = (event: PointerEvent): void => {
+    const bounds = this.renderer.domElement.getBoundingClientRect();
+    this.pointer.set(
+      ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
+      -((event.clientY - bounds.top) / bounds.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    this.raycaster.ray.intersectPlane(this.groundPlane, this.aimPoint);
+  };
+
+  private readonly handlePointerDown = (event: PointerEvent): void => {
+    if (event.button !== 0 || this.phase !== 'playing') return;
+    this.handlePointerMove(event);
+    this.cast();
+  };
+
+  private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if (event.code === 'Escape') {
+      event.preventDefault();
+      this.togglePause();
+      return;
+    }
+    if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+      if (!event.repeat) this.dashRequested = true;
+      return;
+    }
+    if (event.code === 'Space') {
+      event.preventDefault();
+      if (!event.repeat) this.cast();
+      return;
+    }
+    this.keys.add(event.code);
+  };
+
+  private readonly handleKeyUp = (event: KeyboardEvent): void => {
+    this.keys.delete(event.code);
+  };
+
+  private readonly handleBlur = (): void => {
+    this.keys.clear();
+    this.dashRequested = false;
+  };
+
+  private emitSnapshot(force = false): void {
+    const now = performance.now();
+    if (!force && now - this.lastSnapshotAt < 100) return;
+    if (!force && this.lastSnapshotPhase !== this.phase && this.phase !== 'playing') return;
+    this.lastSnapshotAt = now;
+    this.lastSnapshotPhase = this.phase;
+    this.onSnapshot({
+      phase: this.phase,
+      health: this.health,
+      maxHealth: this.maxHealth,
+      mana: this.mana,
+      maxMana: this.maxMana,
+      score: this.score,
+      bestScore: this.bestScore,
+      wave: this.wave,
+      enemies: this.enemies.length,
+    });
+  }
+
+  private readBestScore(): number {
+    try {
+      return Number(window.localStorage.getItem('aetherfall-best') || 0);
+    } catch {
+      return 0;
+    }
+  }
+
+  private writeBestScore(): void {
+    try {
+      window.localStorage.setItem('aetherfall-best', String(this.bestScore));
+    } catch {
+      // The game remains playable when browser storage is unavailable.
+    }
+  }
+
+  private playTone(frequency: number, duration: number, wave: OscillatorType): void {
+    if (!this.soundEnabled) return;
+    try {
+      const context = this.audioContext ?? new AudioContext();
+      this.audioContext = context;
+      if (context.state === 'suspended') void context.resume();
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = wave;
+      oscillator.frequency.setValueAtTime(frequency, context.currentTime);
+      oscillator.frequency.exponentialRampToValueAtTime(Math.max(45, frequency * 0.58), context.currentTime + duration);
+      gain.gain.setValueAtTime(0.0001, context.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.075, context.currentTime + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + duration);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start();
+      oscillator.stop(context.currentTime + duration + 0.02);
+    } catch {
+      this.soundEnabled = false;
+    }
+  }
+}

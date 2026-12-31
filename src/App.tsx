@@ -1,0 +1,265 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Activity,
+  AudioLines,
+  AudioOff,
+  ChevronRight,
+  CircleHelp,
+  Heart,
+  Keyboard,
+  Moon,
+  Pause,
+  Play,
+  RotateCcw,
+  Sparkles,
+  Trophy,
+  WandSparkles,
+  Zap,
+} from 'lucide-react';
+import { GameEngine } from './game/GameEngine';
+import type { GamePhase, GameSignal, GameSnapshot } from './game/types';
+import { ru } from './game/locale';
+
+const initialSnapshot: GameSnapshot = {
+  phase: 'menu',
+  health: 100,
+  maxHealth: 100,
+  mana: 100,
+  maxMana: 100,
+  score: 0,
+  bestScore: 0,
+  wave: 0,
+  enemies: 0,
+};
+
+function meterValue(value: number, max: number): number {
+  return Math.max(0, Math.min(100, (value / max) * 100));
+}
+
+function App() {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const engineRef = useRef<GameEngine | null>(null);
+  const [snapshot, setSnapshot] = useState<GameSnapshot>(initialSnapshot);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [signal, setSignal] = useState<GameSignal | null>(null);
+  const [engineError, setEngineError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    let engine: GameEngine | null = null;
+    try {
+      engine = new GameEngine(
+        host,
+        (nextSnapshot) => setSnapshot(nextSnapshot),
+        (nextSignal) => {
+          setSignal(nextSignal);
+          window.setTimeout(() => {
+            setSignal((current) => current === nextSignal ? null : current);
+          }, 2600);
+        },
+      );
+      engineRef.current = engine;
+    } catch (error) {
+      setEngineError(error instanceof Error ? error.message : 'Не удалось создать 3D-сцену.');
+    }
+    return () => {
+      engine?.dispose();
+      engineRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    engineRef.current?.setSoundEnabled(soundEnabled);
+  }, [soundEnabled]);
+
+  const startGame = () => engineRef.current?.start();
+  const restartGame = () => engineRef.current?.restart();
+  const togglePause = () => engineRef.current?.togglePause();
+
+  const phase: GamePhase = snapshot.phase;
+
+  return (
+    <main className="game-shell">
+      <div className="world-canvas" ref={hostRef} />
+      <div className="world-vignette" />
+      <div className="ambient-grain" />
+
+      {engineError && (
+        <section className="engine-error">
+          <div className="error-mark"><Activity size={21} /></div>
+          <p className="eyebrow">СИСТЕМА НЕ ГОТОВА</p>
+          <h1>Не удалось открыть разлом</h1>
+          <p>{engineError}</p>
+          <p className="error-hint">Проверь, что браузер поддерживает WebGL и аппаратное ускорение включено.</p>
+        </section>
+      )}
+
+      {!engineError && (
+        <>
+          <header className="topbar">
+            <a className="brand-lockup" href="#" aria-label="Aetherfall — главная">
+              <span className="brand-mark"><Sparkles size={17} /></span>
+              <span>
+                <strong>AETHERFALL</strong>
+                <small>ЭФИРНЫЙ РАЗЛОМ</small>
+              </span>
+            </a>
+
+            {phase !== 'menu' && (
+              <div className="run-meta">
+                <div className="meta-chip">
+                  <span className="meta-label">ВОЛНА</span>
+                  <strong>{String(snapshot.wave).padStart(2, '0')}</strong>
+                </div>
+                <div className="meta-divider" />
+                <div className="meta-chip">
+                  <span className="meta-label">СУЩНОСТИ</span>
+                  <strong>{String(snapshot.enemies).padStart(2, '0')}</strong>
+                </div>
+                <div className="meta-divider" />
+                <div className="meta-chip score-chip">
+                  <span className="meta-label">ОСКОЛКИ</span>
+                  <strong>{snapshot.score.toLocaleString('ru-RU')}</strong>
+                </div>
+              </div>
+            )}
+
+            <div className="top-actions">
+              <button
+                className="icon-button"
+                onClick={() => setSoundEnabled((enabled) => !enabled)}
+                aria-label={soundEnabled ? 'Выключить звук' : 'Включить звук'}
+                title={soundEnabled ? 'Звук включён' : 'Звук выключен'}
+              >
+                {soundEnabled ? <AudioLines size={17} /> : <AudioOff size={17} />}
+              </button>
+              {phase === 'playing' && (
+                <button className="icon-button" onClick={togglePause} aria-label="Пауза" title="Пауза · Esc">
+                  <Pause size={17} />
+                </button>
+              )}
+            </div>
+          </header>
+
+          {phase !== 'menu' && (
+            <section className="hud" aria-label="Состояние мага">
+              <div className="vitals-panel">
+                <div className="vital-row">
+                  <span className="vital-icon health-icon"><Heart size={14} fill="currentColor" /></span>
+                  <div className="vital-copy">
+                    <div className="vital-heading"><span>{ru.health}</span><b>{Math.ceil(snapshot.health)} <i>/ {snapshot.maxHealth}</i></b></div>
+                    <div className="meter health-meter"><span style={{ width: meterValue(snapshot.health, snapshot.maxHealth) + '%' }} /></div>
+                  </div>
+                </div>
+                <div className="vital-row">
+                  <span className="vital-icon mana-icon"><WandSparkles size={15} /></span>
+                  <div className="vital-copy">
+                    <div className="vital-heading"><span>{ru.mana}</span><b>{Math.floor(snapshot.mana)} <i>/ {snapshot.maxMana}</i></b></div>
+                    <div className="meter mana-meter"><span style={{ width: meterValue(snapshot.mana, snapshot.maxMana) + '%' }} /></div>
+                  </div>
+                </div>
+              </div>
+              <div className="record-panel">
+                <span><Trophy size={13} /> ЛУЧШИЙ РЕЗУЛЬТАТ</span>
+                <strong>{snapshot.bestScore.toLocaleString('ru-RU')}</strong>
+              </div>
+            </section>
+          )}
+
+          {phase === 'menu' && (
+            <section className="intro-screen">
+              <div className="intro-kicker"><span /> ХРОНИКИ ПОСЛЕДНЕГО СВЕТА <span /></div>
+              <h1 className="hero-title">AETHER<span>FALL</span></h1>
+              <p className="hero-subtitle">ЭФИРНЫЙ РАЗЛОМ</p>
+              <div className="hero-rule"><span /></div>
+              <p className="hero-copy">
+                Мир раскололся. Между осколками реальности остался лишь тонкий след света.
+                <br />Ты — последний хранитель, способный удержать его.
+              </p>
+              <button className="primary-button" onClick={startGame}>
+                <span className="button-icon"><Play size={16} fill="currentColor" /></span>
+                <span>{ru.start}</span>
+                <ChevronRight className="button-arrow" size={17} />
+              </button>
+              <p className="intro-footnote"><Moon size={12} /> ОДНА ИСКРА МОЖЕТ ИЗМЕНИТЬ ХОД ВЕЧНОСТИ</p>
+            </section>
+          )}
+
+          {phase === 'playing' && (
+            <div className="bottom-hints">
+              <div className="hint-pill">
+                <span className="keycap">W</span><span className="keycap">A</span><span className="keycap">S</span><span className="keycap">D</span>
+                <span className="hint-label">{ru.move}</span>
+              </div>
+              <div className="hint-pill">
+                <span className="mouse-key">ЛКМ</span>
+                <span className="hint-label">{ru.cast}</span>
+              </div>
+              <div className="hint-pill">
+                <span className="keycap wide-key">SHIFT</span>
+                <span className="hint-label">{ru.dash}</span>
+              </div>
+              <div className="hint-pill pause-hint">
+                <span className="keycap">ESC</span>
+                <span className="hint-label">{ru.pauseHint}</span>
+              </div>
+            </div>
+          )}
+
+          {phase === 'paused' && (
+            <section className="modal-backdrop">
+              <div className="modal-card">
+                <div className="modal-emblem"><Moon size={22} /></div>
+                <p className="eyebrow">ВРЕМЯ ЗАМЕРЛО</p>
+                <h2>{ru.pause}</h2>
+                <p className="modal-copy">Разлом ждёт твоего возвращения.</p>
+                <button className="primary-button modal-primary" onClick={togglePause}>
+                  <span className="button-icon"><Play size={15} fill="currentColor" /></span>
+                  <span>{ru.resume}</span>
+                  <ChevronRight className="button-arrow" size={17} />
+                </button>
+                <button className="text-button" onClick={restartGame}><RotateCcw size={14} /> Начать забег заново</button>
+              </div>
+            </section>
+          )}
+
+          {phase === 'game-over' && (
+            <section className="modal-backdrop">
+              <div className="modal-card defeat-card">
+                <div className="modal-emblem defeat-emblem"><Activity size={23} /></div>
+                <p className="eyebrow">ПУТЬ ПРЕРВАН</p>
+                <h2>{ru.gameOver}</h2>
+                <p className="modal-copy">Но каждый осколок помнит свет, который ты принёс.</p>
+                <div className="run-result">
+                  <div><span>ОСКОЛКИ</span><strong>{snapshot.score.toLocaleString('ru-RU')}</strong></div>
+                  <div><span>ДОСТИГНУТАЯ ВОЛНА</span><strong>{snapshot.wave}</strong></div>
+                  <div><span>РЕКОРД</span><strong>{snapshot.bestScore.toLocaleString('ru-RU')}</strong></div>
+                </div>
+                <button className="primary-button modal-primary" onClick={restartGame}>
+                  <span className="button-icon"><RotateCcw size={15} /></span>
+                  <span>{ru.restart}</span>
+                  <ChevronRight className="button-arrow" size={17} />
+                </button>
+              </div>
+            </section>
+          )}
+
+          {signal && phase === 'playing' && (
+            <div className={'toast toast-' + signal.tone} role="status">
+              <span className="toast-dot" />
+              {signal.text}
+            </div>
+          )}
+
+          <footer className="footer-note">
+            <span><CircleHelp size={13} /> {ru.objective}</span>
+            <span className="build-tag"><Keyboard size={13} /> ИГРОВОЙ СРЕЗ 01</span>
+          </footer>
+        </>
+      )}
+    </main>
+  );
+}
+
+export default App;
