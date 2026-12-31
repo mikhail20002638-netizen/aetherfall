@@ -50,7 +50,14 @@ export class CollisionSystem {
   }
 
   moveCircle(startX, startZ, deltaX, deltaZ, radius, out) {
-    if (![startX, startZ, deltaX, deltaZ, radius].every(Number.isFinite) || radius < 0) {
+    if (
+      !Number.isFinite(startX) ||
+      !Number.isFinite(startZ) ||
+      !Number.isFinite(deltaX) ||
+      !Number.isFinite(deltaZ) ||
+      !Number.isFinite(radius) ||
+      radius < 0
+    ) {
       throw new TypeError('Circle movement values must be finite and radius non-negative');
     }
 
