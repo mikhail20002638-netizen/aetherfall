@@ -33,6 +33,7 @@ const initialSnapshot: GameSnapshot = {
   maxMana: 100,
   score: 0,
   kills: 0,
+  runReward: 0,
   bestScore: 0,
   wave: 0,
   enemies: 0,
@@ -486,7 +487,8 @@ function App() {
                   <div><span>ВОЛНА</span><strong>{snapshot.wave}</strong></div>
                   <div><span>УРОВЕНЬ</span><strong>{snapshot.level}</strong></div>
                   <div><span>РЕКОРД</span><strong>{snapshot.bestScore.toLocaleString('ru-RU')}</strong></div>
-                  <div><span>ПЕЧАТИ</span><strong>{snapshot.meta.sigils}</strong></div>
+                  <div><span>НАГРАДА ЗА ЗАБЕГ</span><strong>+{snapshot.runReward}</strong></div>
+                  <div><span>ВСЕГО ПЕЧАТЕЙ</span><strong>{snapshot.meta.sigils}</strong></div>
                 </div>
                 <button className="primary-button modal-primary" onClick={restartGame}>
                   <span className="button-icon"><RotateCcw size={15} /></span>

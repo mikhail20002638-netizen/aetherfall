@@ -136,6 +136,7 @@ export class GameEngine {
   private bestScore = 0;
   private runKills = 0;
   private runBossKills = 0;
+  private runReward = 0;
   private runRewardClaimed = false;
   private wave = 0;
   private waveDelay = -1;
@@ -320,6 +321,7 @@ export class GameEngine {
 
     this.runKills = 0;
     this.runBossKills = 0;
+    this.runReward = 0;
     this.runRewardClaimed = false;
     this.health = this.maxHealth;
     this.mana = this.maxMana;
@@ -834,6 +836,7 @@ export class GameEngine {
           bossKills: this.runBossKills,
           wave: this.wave,
         });
+        this.runReward = reward;
         this.runRewardClaimed = true;
         this.bestScore = this.metaProgression.getSnapshot().bestScore;
         this.onSignal({
@@ -1358,6 +1361,7 @@ export class GameEngine {
       maxMana: this.maxMana,
       score: this.score,
       kills: this.runKills,
+      runReward: this.runReward,
       bestScore: this.bestScore,
       wave: this.wave,
       enemies: this.enemies.length,
