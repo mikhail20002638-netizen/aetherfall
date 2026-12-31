@@ -9,6 +9,10 @@ import { InputSystem } from './systems/InputSystem.js';
 import { CollisionSystem } from './systems/CollisionSystem.js';
 import { MovementSystem } from './systems/MovementSystem.js';
 import { DamageSystem } from './systems/DamageSystem.js';
+import { EnemyAISystem, ENEMY_AI_PHASE } from './systems/EnemyAISystem.js';
+import type { EnemyAIState } from './systems/EnemyAISystem.js';
+import { ENEMY_ARCHETYPES } from './enemies/EnemyCatalog.js';
+import type { EnemyArchetype } from './enemies/EnemyCatalog.js';
 import { ETHER_BOLT, AETHER_NOVA } from './spells/SpellCatalog.js';
 import {
   ARENA_OBSTACLES,
@@ -23,10 +27,9 @@ interface Enemy {
   group: THREE.Group;
   core: THREE.Mesh;
   warning: THREE.Mesh;
+  archetype: Readonly<EnemyArchetype>;
+  ai: EnemyAIState;
   health: number;
-  speed: number;
-  attackCooldown: number;
-  telegraphTime: number;
   phase: number;
 }
 
@@ -67,6 +70,7 @@ export class GameEngine {
   private readonly spawnResult = { x: 0, z: 0 };
   private readonly projectilePrevious = new THREE.Vector3();
   private readonly damageSystem = new DamageSystem();
+  private readonly enemyAI = new EnemyAISystem();
   private readonly enemies: Enemy[] = [];
   private readonly projectiles: Projectile[] = [];
   private readonly particles: Particle[] = [];
@@ -153,7 +157,7 @@ export class GameEngine {
     this.relicGeometry = this.trackGeometry(new THREE.OctahedronGeometry(0.48, 0));
     this.floorRingGeometry = this.trackGeometry(new THREE.TorusGeometry(1, 0.025, 8, 72));
     this.enemyGeometry = this.trackGeometry(new THREE.OctahedronGeometry(0.72, 0));
-    this.warningGeometry = this.trackGeometry(new THREE.RingGeometry(2.35, 2.48, 48));
+    this.warningGeometry = this.trackGeometry(new THREE.RingGeometry(0.92, 1, 64));
     this.projectileGeometry = this.trackGeometry(new THREE.SphereGeometry(0.17, 10, 10));
     this.particleGeometry = this.trackGeometry(new THREE.SphereGeometry(0.055, 6, 6));
 
@@ -255,7 +259,11 @@ export class GameEngine {
 
   restart(): void {
     if (this.disposed) return;
-    for (const enemy of this.enemies) this.scene.remove(enemy.group);
+    for (const enemy of this.enemies) {
+      this.scene.remove(enemy.group);
+      this.scene.remove(enemy.warning);
+      this.enemyAI.defeat(enemy.ai);
+    }
     this.enemies.length = 0;
     for (const projectile of this.projectiles) {
       projectile.active = false;
@@ -398,47 +406,56 @@ export class GameEngine {
     for (const enemy of this.enemies) {
       const dx = this.player.position.x - enemy.group.position.x;
       const dz = this.player.position.z - enemy.group.position.z;
-      const distanceSq = dx * dx + dz * dz;
-      const distance = Math.sqrt(distanceSq);
+      const distance = Math.sqrt(dx * dx + dz * dz);
 
       enemy.group.position.y = 0.12 + Math.sin(this.gameTime * 2.5 + enemy.phase) * 0.12;
       enemy.core.rotation.x += delta * 0.7;
-      enemy.core.rotation.y += delta * 1.2;
+      enemy.core.rotation.y += delta * (enemy.archetype.id === 'warden' ? 0.65 : 1.2);
 
-      if (enemy.telegraphTime > 0) {
-        enemy.telegraphTime -= delta;
-        const pulse = 1 + Math.sin(this.gameTime * 18) * 0.055;
-        enemy.warning.scale.setScalar(pulse);
+      const event = this.enemyAI.update(enemy.ai, delta, distance);
+      if (event === ENEMY_AI_PHASE.WINDUP) {
+        // Lock the warning to the player's position at the start of the windup.
+        // The visual ring and the later hit check share this exact center/radius.
+        enemy.ai.attackTargetX = this.player.position.x;
+        enemy.ai.attackTargetZ = this.player.position.z;
+        enemy.ai.hasAttackTarget = true;
+        enemy.warning.position.set(
+          enemy.ai.attackTargetX,
+          0.045,
+          enemy.ai.attackTargetZ,
+        );
+        enemy.warning.scale.setScalar(enemy.ai.attackRadius);
         enemy.warning.visible = true;
-        if (enemy.telegraphTime <= 0) {
-          enemy.warning.visible = false;
-          enemy.attackCooldown = 1.3;
-          if (distance < 2.95 && this.invulnerability <= 0) this.damagePlayer(17);
-          this.playTone(150, 0.16, 'sawtooth');
+      } else if (event === ENEMY_AI_PHASE.STRIKE) {
+        if (enemy.ai.hasAttackTarget) {
+          const targetDx = this.player.position.x - enemy.ai.attackTargetX;
+          const targetDz = this.player.position.z - enemy.ai.attackTargetZ;
+          const attackRadiusSq = enemy.ai.attackRadius * enemy.ai.attackRadius;
+          if (
+            targetDx * targetDx + targetDz * targetDz <= attackRadiusSq &&
+            this.invulnerability <= 0
+          ) {
+            this.damagePlayer(enemy.ai.attackDamage);
+          }
         }
-      } else {
+        this.playTone(enemy.archetype.id === 'warden' ? 95 : 150, 0.16, 'sawtooth');
+      } else if (event === ENEMY_AI_PHASE.RECOVER || event === ENEMY_AI_PHASE.APPROACH) {
         enemy.warning.visible = false;
-        enemy.attackCooldown = Math.max(0, enemy.attackCooldown - delta);
-        if (distance > 2.45) {
-          const inverse = distance > 0.001 ? 1 / distance : 0;
-          this.movementSystem.moveCircle(
-            enemy.group.position.x,
-            enemy.group.position.z,
-            dx * inverse * enemy.speed * delta,
-            dz * inverse * enemy.speed * delta,
-            ENEMY_COLLIDER_RADIUS,
-            this.movementResult,
-          );
-          enemy.group.position.x = this.movementResult.x;
-          enemy.group.position.z = this.movementResult.z;
-        }
-        if (distance < 3.35 && enemy.attackCooldown <= 0) {
-          enemy.telegraphTime = 0.92;
-          enemy.warning.visible = true;
-          enemy.warning.scale.setScalar(1);
-        }
       }
 
+      if (enemy.ai.phase === ENEMY_AI_PHASE.APPROACH && distance > enemy.archetype.preferredDistance) {
+        const inverse = distance > 0.001 ? 1 / distance : 0;
+        this.movementSystem.moveCircle(
+          enemy.group.position.x,
+          enemy.group.position.z,
+          dx * inverse * enemy.archetype.speed * delta,
+          dz * inverse * enemy.archetype.speed * delta,
+          enemy.archetype.colliderRadius,
+          this.movementResult,
+        );
+        enemy.group.position.x = this.movementResult.x;
+        enemy.group.position.z = this.movementResult.z;
+      }
     }
   }
 
@@ -544,56 +561,86 @@ export class GameEngine {
 
   private spawnWave(): void {
     this.wave += 1;
-    const count = Math.min(2 + this.wave, 8);
+    const isBossWave = this.wave % 5 === 0;
+    const count = isBossWave ? Math.min(1 + Math.floor(this.wave / 5), 4) : Math.min(2 + this.wave, 8);
+    let spawnedBoss = false;
+
     for (let index = 0; index < count; index += 1) {
-      const angle = (Math.PI * 2 * index) / count + Math.random() * 0.32;
-      const radius = 11.5 + Math.random() * 3.2;
-      const desiredX = Math.cos(angle) * radius;
-      const desiredZ = Math.sin(angle) * radius;
-      if (!this.movementSystem.findSafePosition(
-        desiredX, desiredZ, ENEMY_COLLIDER_RADIUS, this.spawnResult,
-      )) continue;
+      const archetype = isBossWave && !spawnedBoss
+        ? ENEMY_ARCHETYPES.warden
+        : this.wave >= 2 && (index + this.wave) % 3 === 0
+          ? ENEMY_ARCHETYPES.brute
+          : ENEMY_ARCHETYPES.stalker;
+      if (archetype.id === 'warden') spawnedBoss = true;
+
+      let spawnFound = false;
+      for (let attempt = 0; attempt < 8 && !spawnFound; attempt += 1) {
+        const angle = (Math.PI * 2 * (index + attempt * 0.23)) / count + Math.random() * 0.32;
+        const radius = 11.5 + Math.random() * 3.2;
+        const desiredX = Math.cos(angle) * radius;
+        const desiredZ = Math.sin(angle) * radius;
+        spawnFound = this.movementSystem.findSafePosition(
+          desiredX,
+          desiredZ,
+          archetype.colliderRadius,
+          this.spawnResult,
+        );
+      }
+      if (!spawnFound) continue;
+
       const group = new THREE.Group();
-      const core = new THREE.Mesh(this.enemyGeometry, this.wave % 2 === 0 ? this.enemyMaterialB : this.enemyMaterialA);
-      core.scale.set(1, 1.18, 1);
+      const core = new THREE.Mesh(
+        this.enemyGeometry,
+        archetype.id === 'warden' || archetype.id === 'brute'
+          ? this.enemyMaterialB
+          : this.enemyMaterialA,
+      );
+      core.scale.set(1, archetype.id === 'warden' ? 1.6 : 1.18, 1);
       const shell = new THREE.Mesh(this.relicGeometry, this.enemyGlowMaterial);
-      shell.scale.setScalar(0.48);
+      shell.scale.setScalar(archetype.id === 'warden' ? 0.7 : 0.48);
       shell.rotation.set(0.4, 0.2, 0.3);
       group.add(core, shell);
+      group.scale.setScalar(archetype.modelScale);
 
       const warning = new THREE.Mesh(this.warningGeometry, this.warningMaterial);
       warning.rotation.x = -Math.PI / 2;
-      warning.position.y = 0.035;
+      warning.position.y = 0.045;
       warning.visible = false;
-      group.add(warning);
 
       group.position.set(this.spawnResult.x, 0, this.spawnResult.z);
       this.scene.add(group);
+      this.scene.add(warning);
+
+      const waveHealthBonus = archetype.id === 'warden' ? 0 : Math.max(0, this.wave - 1) * 9;
       this.enemies.push({
         group,
         core,
         warning,
-        health: 58 + this.wave * 13,
-        speed: Math.min(2.1 + this.wave * 0.075, 3.25),
-        attackCooldown: 0.5 + Math.random() * 0.9,
-        telegraphTime: 0,
+        archetype,
+        ai: this.enemyAI.createState(archetype, 0.7 + Math.random() * 1.0),
+        health: archetype.health + waveHealthBonus,
         phase: Math.random() * Math.PI * 2,
       });
     }
+
     this.onSignal({
       type: 'toast',
-      text: 'Волна ' + this.wave + ' — сущности чувствуют твоё присутствие.',
-      tone: 'info',
+      text: isBossWave
+        ? 'Разлом пробуждает стража. Следи за большим предупреждением!'
+        : 'Волна ' + this.wave + ' — сущности чувствуют твоё присутствие.',
+      tone: isBossWave ? 'danger' : 'info',
     });
     this.emitSnapshot(true);
-    this.playTone(520, 0.2, 'triangle');
+    this.playTone(isBossWave ? 180 : 520, isBossWave ? 0.42 : 0.2, 'triangle');
   }
 
   private defeatEnemy(index: number): void {
     const enemy = this.enemies[index];
     if (!enemy) return;
     this.spawnBurst(enemy.group.position, 18);
+    this.enemyAI.defeat(enemy.ai);
     this.scene.remove(enemy.group);
+    this.scene.remove(enemy.warning);
     this.enemies.splice(index, 1);
     this.score += 35;
     if (this.score > this.bestScore) {

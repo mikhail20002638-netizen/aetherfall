@@ -269,3 +269,78 @@ test('Spell catalog defines bounded resource costs, cooldowns and hit sizes', ()
   assert.ok(AETHER_NOVA.cooldownSeconds > ETHER_BOLT.cooldownSeconds);
   assert.ok(AETHER_NOVA.radius > 0 && AETHER_NOVA.effectDurationSeconds > 0);
 });
+
+import { EnemyAISystem, ENEMY_AI_PHASE } from '../src/game/systems/EnemyAISystem.js';
+import { ENEMY_ARCHETYPES } from '../src/game/enemies/EnemyCatalog.js';
+
+test('EnemyAISystem transitions through approach, windup, strike and recovery exactly once', () => {
+  const ai = new EnemyAISystem();
+  const state = ai.createState(ENEMY_ARCHETYPES.stalker, 0);
+  assert.equal(ai.update(state, 0.1, 2), ENEMY_AI_PHASE.WINDUP);
+  assert.equal(state.phase, 'windup');
+  assert.equal(ai.update(state, 0.5, 2), null);
+  assert.equal(ai.update(state, 0.5, 2), ENEMY_AI_PHASE.STRIKE);
+  assert.equal(state.phase, 'strike');
+  assert.equal(ai.update(state, 0.2, 2), ENEMY_AI_PHASE.RECOVER);
+  assert.equal(state.phase, 'recover');
+  assert.equal(ai.update(state, 0.8, 2), null);
+  assert.equal(ai.update(state, 0.1, 2), ENEMY_AI_PHASE.APPROACH);
+  assert.equal(state.phase, 'approach');
+});
+
+test('EnemyAISystem does not begin an attack before range and cooldown are satisfied', () => {
+  const ai = new EnemyAISystem();
+  const state = ai.createState(ENEMY_ARCHETYPES.brute, 0.5);
+  assert.equal(ai.update(state, 0.2, 1), null);
+  assert.equal(state.phase, 'approach');
+  assert.equal(ai.update(state, 0.3, 5), null);
+  assert.equal(ai.update(state, 0.01, 4), ENEMY_AI_PHASE.WINDUP);
+});
+
+test('EnemyAI attack center can be fixed at windup and remains unchanged until strike', () => {
+  const ai = new EnemyAISystem();
+  const state = ai.createState(ENEMY_ARCHETYPES.warden, 0);
+  assert.equal(ai.update(state, 0, 3), ENEMY_AI_PHASE.WINDUP);
+  state.attackTargetX = 12.5;
+  state.attackTargetZ = -4.25;
+  state.hasAttackTarget = true;
+  assert.equal(ai.update(state, 1, 3), null);
+  assert.equal(state.attackTargetX, 12.5);
+  assert.equal(state.attackTargetZ, -4.25);
+  assert.equal(ai.update(state, 1, 3), ENEMY_AI_PHASE.STRIKE);
+  assert.equal(state.strikeResolved, true);
+});
+
+test('EnemyAISystem reset clears stale attack targets and defeat locks the state', () => {
+  const ai = new EnemyAISystem();
+  const state = ai.createState(ENEMY_ARCHETYPES.stalker, 0);
+  ai.update(state, 0, 2);
+  state.attackTargetX = 3;
+  state.attackTargetZ = 4;
+  state.hasAttackTarget = true;
+  ai.reset(state, 0.25);
+  assert.equal(state.phase, 'approach');
+  assert.equal(state.hasAttackTarget, false);
+  assert.equal(state.attackTargetX, 0);
+  assert.equal(state.attackTargetZ, 0);
+  ai.defeat(state);
+  assert.equal(state.phase, 'defeated');
+  assert.equal(ai.update(state, 1, 0), null);
+});
+
+test('Warden alternates large and focused attacks with matching warning radius and damage', () => {
+  const ai = new EnemyAISystem();
+  const state = ai.createState(ENEMY_ARCHETYPES.warden, 0);
+  assert.equal(ai.update(state, 0, 3), ENEMY_AI_PHASE.WINDUP);
+  assert.equal(state.attackRadius, ENEMY_ARCHETYPES.warden.attackRadius);
+  assert.equal(state.attackDamage, ENEMY_ARCHETYPES.warden.damage);
+  ai.update(state, ENEMY_ARCHETYPES.warden.telegraphSeconds, 3);
+  assert.equal(state.phase, 'strike');
+  ai.update(state, ENEMY_ARCHETYPES.warden.strikeSeconds, 3);
+  ai.update(state, ENEMY_ARCHETYPES.warden.recoverySeconds, 3);
+  assert.equal(state.phase, 'approach');
+  assert.equal(ai.update(state, ENEMY_ARCHETYPES.warden.attackCooldown, 3), ENEMY_AI_PHASE.WINDUP);
+  assert.equal(state.attackRadius, ENEMY_ARCHETYPES.warden.secondaryAttackRadius);
+  assert.equal(state.attackDamage, ENEMY_ARCHETYPES.warden.secondaryDamage);
+  assert.equal(state.timer, ENEMY_ARCHETYPES.warden.secondaryTelegraphSeconds);
+});
