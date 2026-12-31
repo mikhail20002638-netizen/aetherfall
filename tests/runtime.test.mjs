@@ -4,6 +4,10 @@ import { SimulationClock } from '../src/game/runtime/SimulationClock.js';
 import { GameLoop } from '../src/game/runtime/GameLoop.js';
 import { PauseManager } from '../src/game/runtime/PauseManager.js';
 import { GameStateMachine } from '../src/game/runtime/GameStateMachine.js';
+import { CollisionSystem } from '../src/game/systems/CollisionSystem.js';
+import { MovementSystem } from '../src/game/systems/MovementSystem.js';
+import { InputSystem } from '../src/game/systems/InputSystem.js';
+import { AnimationController } from '../src/game/animation/AnimationController.js';
 
 test('SimulationClock starts at zero and clamps large frame deltas', () => {
   const clock = new SimulationClock(0.05);
@@ -96,9 +100,6 @@ test('GameStateMachine permits only supported run transitions', () => {
   assert.throws(() => state.transition('paused'), /Invalid game phase transition/);
 });
 
-import { CollisionSystem } from '../src/game/systems/CollisionSystem.js';
-import { MovementSystem } from '../src/game/systems/MovementSystem.js';
-import { InputSystem } from '../src/game/systems/InputSystem.js';
 
 test('CollisionSystem stops fast circle movement before a pillar', () => {
   const collision = new CollisionSystem(10, [{ x: 0, z: 0, radius: 1 }]);
@@ -165,7 +166,6 @@ test('InputSystem normalizes diagonal movement and consumes dash exactly once', 
   assert.equal(movement.z, 0);
 });
 
-import { AnimationController } from '../src/game/animation/AnimationController.js';
 
 function createMockWizardRig() {
   const part = () => ({
