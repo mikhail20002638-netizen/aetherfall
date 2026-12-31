@@ -107,7 +107,10 @@ function App() {
     engineRef.current?.returnToMenu();
     setMenuPanel(null);
   };
-  const togglePause = () => engineRef.current?.togglePause();
+  const togglePause = () => {
+    setMenuPanel(null);
+    engineRef.current?.togglePause();
+  };
   const chooseUpgrade = (id: UpgradeId) => engineRef.current?.chooseUpgrade(id);
   const purchaseMetaUpgrade = (id: MetaUpgradeId) => engineRef.current?.purchaseMetaUpgrade(id);
   const changeQuality = (value: QualityLevel) => {
@@ -354,7 +357,7 @@ function App() {
             </section>
           )}
 
-          {phase === 'menu' && menuPanel === 'settings' && (
+          {(phase === 'menu' || phase === 'paused') && menuPanel === 'settings' && (
             <section className="modal-backdrop meta-backdrop">
               <div className="modal-card meta-library-card settings-card">
                 <div className="modal-emblem"><Activity size={22} /></div>
@@ -401,7 +404,7 @@ function App() {
                     />
                   </label>
                 </div>
-                <button className="text-button" onClick={() => setMenuPanel(null)}>Вернуться в главное меню</button>
+                <button className="text-button" onClick={() => setMenuPanel(null)}>{phase === 'paused' ? 'Вернуться к паузе' : 'Вернуться в главное меню'}</button>
               </div>
             </section>
           )}
@@ -457,7 +460,7 @@ function App() {
             </section>
           )}
 
-          {phase === 'paused' && (
+          {phase === 'paused' && menuPanel !== 'settings' && (
             <section className="modal-backdrop">
               <div className="modal-card">
                 <div className="modal-emblem"><Moon size={22} /></div>
@@ -469,6 +472,7 @@ function App() {
                   <span>{ru.resume}</span>
                   <ChevronRight className="button-arrow" size={17} />
                 </button>
+                <button className="text-button" onClick={() => setMenuPanel('settings')}><Activity size={14} /> Настройки</button>
                 <button className="text-button" onClick={restartGame}><RotateCcw size={14} /> Начать забег заново</button>
               </div>
             </section>
