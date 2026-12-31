@@ -63,7 +63,7 @@ export class ArenaBuilder {
 
   private addOwned(scene: THREE.Scene, ...objects: THREE.Object3D[]): void {
     for (const object of objects) {
-      this.addOwned(scene, object);
+      scene.add(object);
       this.ownedObjects.add(object);
     }
   }
