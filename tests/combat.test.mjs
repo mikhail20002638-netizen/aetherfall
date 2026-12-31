@@ -56,9 +56,8 @@ test('CombatLoadout persists class choice and rune slots across instances', () =
 
   const reloaded = new CombatLoadout(storage);
   assert.equal(reloaded.getClassId(), 'frost-lord');
-  assert.deepEqual(reloaded.getRunes('bolt'), ['forked-formula', 'seeking-glyph']);
+  assert.deepEqual(reloaded.getRunes('bolt'), ['forked-formula', 'seeking-glyph', 'echo-formula']);
   assert.deepEqual(reloaded.getRunes('nova'), ['gravity-core']);
-  assert.deepEqual(reloaded.getRunes('bolt'), ['echo-formula']);
 });
 
 test('CombatLoadout enforces three runes per spell and removes duplicate selections', () => {
@@ -103,7 +102,8 @@ test('rune combinations change projectile count, seeking, damage, life-steal and
   assert.equal(nova.lifeSteal, 0.06);
   assert.equal(nova.cooldownMultiplier, 0.86);
 
-  loadout.toggleRune('bolt', 'echo-formula');
+  assert.deepEqual(loadout.toggleRune('bolt', 'giantism'), { ok: true, reason: 'removed' });
+  assert.deepEqual(loadout.toggleRune('bolt', 'echo-formula'), { ok: true, reason: 'equipped' });
   const echo = loadout.getSpellModifiers('bolt');
   assert.equal(echo.echoDelay, 0.6);
   assert.equal(echo.echoDamageMultiplier, 0.62);
