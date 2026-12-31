@@ -45,6 +45,9 @@ export const ENEMY_ARCHETYPES = Object.freeze({
     recoverySeconds: 1.5,
     attackCooldown: 0.9,
     damage: 28,
+    secondaryAttackRadius: 2.45,
+    secondaryDamage: 36,
+    secondaryTelegraphSeconds: 1.82,
     modelScale: 1.95,
   }),
 });
