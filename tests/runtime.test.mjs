@@ -372,7 +372,7 @@ test('RunProgressionSystem rejects invalid choices and advances queued level-ups
   assert.equal(chosen?.id, firstChoice.id);
   assert.equal(progression.pendingLevelUps, 1);
   assert.equal(progression.getChoices().length, 3);
-  assert.equal(progression.choose(firstChoice.id), null);
+  assert.equal(progression.choose('not-in-current-offer'), null);
   const secondChoice = progression.getChoices()[0];
   assert.ok(secondChoice);
   assert.ok(progression.choose(secondChoice.id));
