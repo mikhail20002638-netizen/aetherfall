@@ -52,6 +52,7 @@ export class WizardBuilder {
     torso.name = 'wizard-torso';
     const head = new THREE.Group();
     head.name = 'wizard-head-pivot';
+    head.position.set(0, 1.76, 0);
     const leftArm = new THREE.Group();
     leftArm.name = 'wizard-left-arm';
     const rightArm = new THREE.Group();
