@@ -148,6 +148,7 @@ export class GameEngine {
   private lastSnapshotAt = 0;
   private lastSnapshotPhase: GamePhase = 'menu';
   private disposed = false;
+  private contextLost = false;
   private menuVisualTime = 0;
   private lastMenuFrameAt = 0;
 
@@ -261,6 +262,8 @@ export class GameEngine {
     );
     this.gameLoop.setPaused(true);
     this.pauseManager = new PauseManager((paused) => this.gameLoop.setPaused(paused), true);
+    this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost, false);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored, false);
     this.emitSnapshot(true);
     this.gameLoop.start();
   }
@@ -475,6 +478,8 @@ export class GameEngine {
     window.removeEventListener('blur', this.handleBlur);
     this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
     this.disposePostProcessing();
     this.audioManager.dispose();
     this.modelLibrary.dispose();
@@ -1187,6 +1192,34 @@ export class GameEngine {
     }
   }
 
+  private handleContextLost = (event: Event): void => {
+    event.preventDefault();
+    if (this.contextLost || this.disposed) return;
+    this.contextLost = true;
+    this.input.clear();
+    this.pauseManager.setPaused(true);
+    this.onSignal({
+      type: 'toast',
+      text: 'Графический контекст потерян. Забег приостановлен.',
+      tone: 'danger',
+    });
+  };
+
+  private handleContextRestored = (): void => {
+    if (!this.contextLost || this.disposed) return;
+    this.contextLost = false;
+    this.renderer.resetState();
+    this.configureShadowQuality();
+    this.configurePostProcessing();
+    this.pauseManager.setPaused(this.phase !== 'playing');
+    this.onSignal({
+      type: 'toast',
+      text: 'Графический контекст восстановлен.',
+      tone: 'success',
+    });
+    this.emitSnapshot(true);
+  };
+
   private disposePostProcessing(): void {
     this.bloomPass?.dispose();
     this.composer?.dispose();
@@ -1195,6 +1228,8 @@ export class GameEngine {
   }
 
   private renderFrame(): void {
+    if (this.contextLost) return;
+
     if (this.phase === 'menu') {
       const now = performance.now() / 1000;
       const rawDelta = this.lastMenuFrameAt > 0 ? now - this.lastMenuFrameAt : 0;
