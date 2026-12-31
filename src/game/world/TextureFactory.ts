@@ -16,6 +16,13 @@ const PALETTES: Record<SurfaceKind, SurfacePalette> = {
   gold: { base: 0xc99537, roughness: 0.38, bump: 0.16, emissive: 0x4a2d0b },
 };
 
+function linearToSrgb(value: number): number {
+  const linear = THREE.MathUtils.clamp(value, 0, 1);
+  return linear <= 0.0031308
+    ? linear * 12.92
+    : 1.055 * Math.pow(linear, 1 / 2.4) - 0.055;
+}
+
 function seededNoise(x: number, y: number, seed: number): number {
   const wave = Math.sin((x + seed * 13.7) * 0.057) * Math.cos((y - seed * 8.3) * 0.063);
   const grain = Math.sin((x * 11.7 + y * 7.9 + seed * 31.0) * 0.31) *
@@ -79,9 +86,9 @@ export class TextureFactory {
         const vein = Math.max(0, Math.sin((x * 0.07 + Math.sin(y * 0.025) * 9) * (kind === 'moss' ? 1.8 : 1.0)));
         const crack = Math.max(0, 0.16 - Math.abs(Math.sin((x + y * 0.7) * 0.029 + kind.length)));
         const shade = noise * (1 - crack * 0.72);
-        colorPixels[index] = Math.round(base.r * 255 * shade);
-        colorPixels[index + 1] = Math.round(base.g * 255 * shade);
-        colorPixels[index + 2] = Math.round(base.b * 255 * shade);
+        colorPixels[index] = Math.round(linearToSrgb(base.r * shade) * 255);
+        colorPixels[index + 1] = Math.round(linearToSrgb(base.g * shade) * 255);
+        colorPixels[index + 2] = Math.round(linearToSrgb(base.b * shade) * 255);
         colorPixels[index + 3] = 255;
 
         const rough = THREE.MathUtils.clamp(palette.roughness + (noise - 0.8) * 0.4, 0.08, 1);
@@ -103,10 +110,11 @@ export class TextureFactory {
         aoPixels[index + 2] = ao;
         aoPixels[index + 3] = 255;
 
-        const glowAmount = kind === 'moss' ? Math.round(vein * 90) : 0;
-        emissivePixels[index] = Math.round(glow.r * glowAmount);
-        emissivePixels[index + 1] = Math.round(glow.g * glowAmount);
-        emissivePixels[index + 2] = Math.round(glow.b * glowAmount);
+        const glowAmount = kind === 'moss' ? (vein * 90) / 255 : 0;
+        const emissiveValue = Math.round(linearToSrgb(glowAmount) * 255);
+        emissivePixels[index] = emissiveValue;
+        emissivePixels[index + 1] = emissiveValue;
+        emissivePixels[index + 2] = emissiveValue;
         emissivePixels[index + 3] = 255;
       }
     }
