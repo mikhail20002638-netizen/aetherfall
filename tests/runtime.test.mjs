@@ -8,6 +8,8 @@ import { CollisionSystem } from '../src/game/systems/CollisionSystem.js';
 import { MovementSystem } from '../src/game/systems/MovementSystem.js';
 import { InputSystem } from '../src/game/systems/InputSystem.js';
 import { AnimationController } from '../src/game/animation/AnimationController.js';
+import { DamageSystem } from '../src/game/systems/DamageSystem.js';
+import { AETHER_NOVA, ETHER_BOLT } from '../src/game/spells/SpellCatalog.js';
 
 test('SimulationClock starts at zero and clamps large frame deltas', () => {
   const clock = new SimulationClock(0.05);
@@ -232,8 +234,6 @@ test('AnimationController prioritizes hurt and death, and resets cleanly for a n
   assert.ok(Number.isFinite(rig.staff.rotation.z));
 });
 
-import { DamageSystem } from '../src/game/systems/DamageSystem.js';
-import { AETHER_NOVA, ETHER_BOLT } from '../src/game/spells/SpellCatalog.js';
 
 test('DamageSystem prevents the same attack token from damaging a target twice', () => {
   const damage = new DamageSystem();
