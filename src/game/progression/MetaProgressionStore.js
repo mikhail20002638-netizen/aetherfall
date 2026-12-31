@@ -35,7 +35,7 @@ function createDefaultState() {
     totalKills: 0,
     upgrades: { ...DEFAULT_UPGRADES },
     codexUnlocked: ['ether-bolt', 'aether-nova'],
-    settings: { soundEnabled: true, quality: 'medium' },
+    settings: { soundEnabled: true, quality: 'medium', volume: 0.72 },
   };
 }
 
@@ -146,6 +146,13 @@ export class MetaProgressionStore {
     return true;
   }
 
+  setVolume(volume) {
+    if (!Number.isFinite(volume)) return false;
+    this.state.settings.volume = Math.max(0, Math.min(1, volume));
+    this.persist();
+    return true;
+  }
+
   readState() {
     const fallback = createDefaultState();
     if (!this.storage) return fallback;
@@ -177,6 +184,7 @@ export class MetaProgressionStore {
         settings: {
           soundEnabled: sourceSettings.soundEnabled !== false,
           quality: sourceSettings.quality === 'low' || sourceSettings.quality === 'high' ? sourceSettings.quality : 'medium',
+          volume: Number.isFinite(sourceSettings.volume) ? Math.max(0, Math.min(1, sourceSettings.volume)) : 0.72,
         },
       };
     } catch {

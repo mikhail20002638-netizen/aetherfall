@@ -30,7 +30,7 @@ export interface MetaProgressionSnapshot {
   bestScore: number;
   completedRuns: number;
   totalKills: number;
-  settings: { soundEnabled: boolean; quality: QualityLevel };
+  settings: { soundEnabled: boolean; quality: QualityLevel; volume: number };
   upgrades: readonly MetaUpgradeView[];
   codex: readonly CodexEntryView[];
 }

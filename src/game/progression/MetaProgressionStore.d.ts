@@ -26,4 +26,5 @@ export declare class MetaProgressionStore {
   unlockCodexEntry(entryId: CodexEntryId): boolean;
   setSoundEnabled(enabled: boolean): void;
   setQuality(quality: QualityLevel): boolean;
+  setVolume(volume: number): boolean;
 }
