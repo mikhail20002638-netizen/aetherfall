@@ -230,3 +230,39 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
   .build-tag { display: none !important; }
   .pause-hint { display: none; }
 }
+
+/* Roguelite progression */
+.experience-row { margin-top: 13px; padding-top: 12px; border-top: 1px solid rgba(147, 177, 210, .12); }
+.experience-heading { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 7px; color: #8ca2bc; font: 8px 'DM Mono', monospace; letter-spacing: .08em; }
+.experience-heading b { color: #dceaf8; font-weight: 500; }
+.experience-meter { height: 4px; background: rgba(99, 123, 162, .2); }
+.experience-meter span { background: linear-gradient(90deg, #836fe8, #8deaf0); box-shadow: 0 0 10px rgba(134, 117, 234, .38); }
+
+.upgrade-backdrop { background: rgba(4, 8, 16, .64); }
+.upgrade-card { width: min(860px, 100%); padding: 32px 30px 24px; }
+.upgrade-card h2 { margin-top: 8px; font-size: clamp(25px, 4vw, 34px); }
+.upgrade-card .modal-copy { max-width: 500px; margin-bottom: 22px; }
+.upgrade-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: 100%; }
+.upgrade-choice {
+  min-height: 190px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+  padding: 18px 17px; border: 1px solid rgba(122, 194, 216, .2); border-radius: 13px;
+  background: linear-gradient(145deg, rgba(28, 48, 73, .9), rgba(11, 20, 36, .96));
+  color: #dceafb; text-align: left; cursor: pointer; transition: border-color .18s ease, transform .18s ease, background .18s ease;
+}
+.upgrade-choice:hover, .upgrade-choice:focus-visible {
+  border-color: rgba(126, 234, 239, .68); background: linear-gradient(145deg, rgba(39, 67, 94, .96), rgba(12, 24, 42, .98));
+  transform: translateY(-2px); outline: none;
+}
+.upgrade-index { color: #80dbe6; font: 8px 'DM Mono', monospace; letter-spacing: .16em; }
+.upgrade-choice strong { color: #f0f7ff; font-size: 15px; line-height: 1.3; }
+.upgrade-description { color: #9eafc5; font-size: 11px; line-height: 1.65; }
+.upgrade-select { display: flex; align-items: center; gap: 5px; margin-top: auto; color: #9ce8ec; font-size: 10px; font-weight: 650; }
+.upgrade-note { margin: 18px 0 0; color: #7288a2; font: 8px 'DM Mono', monospace; letter-spacing: .1em; }
+
+@media (max-width: 720px) {
+  .upgrade-card { max-height: calc(100dvh - 28px); overflow-y: auto; padding: 24px 18px 20px; }
+  .upgrade-grid { grid-template-columns: 1fr; }
+  .upgrade-choice { min-height: 0; padding: 15px; }
+  .upgrade-choice strong { font-size: 14px; }
+  .upgrade-description { font-size: 10px; }
+}

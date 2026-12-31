@@ -2,6 +2,7 @@ export interface EnemyArchetype {
   readonly id: 'stalker' | 'brute' | 'warden';
   readonly displayName: string;
   readonly health: number;
+  readonly experienceReward: number;
   readonly speed: number;
   readonly colliderRadius: number;
   readonly preferredDistance: number;

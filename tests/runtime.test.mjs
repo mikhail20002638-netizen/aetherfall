@@ -10,6 +10,8 @@ import { InputSystem } from '../src/game/systems/InputSystem.js';
 import { AnimationController } from '../src/game/animation/AnimationController.js';
 import { DamageSystem } from '../src/game/systems/DamageSystem.js';
 import { AETHER_NOVA, ETHER_BOLT } from '../src/game/spells/SpellCatalog.js';
+import { RunProgressionSystem } from '../src/game/progression/RunProgressionSystem.js';
+import { UPGRADE_CATALOG } from '../src/game/progression/UpgradeCatalog.js';
 
 test('SimulationClock starts at zero and clamps large frame deltas', () => {
   const clock = new SimulationClock(0.05);
@@ -343,4 +345,76 @@ test('Warden alternates large and focused attacks with matching warning radius a
   assert.equal(state.attackRadius, ENEMY_ARCHETYPES.warden.secondaryAttackRadius);
   assert.equal(state.attackDamage, ENEMY_ARCHETYPES.warden.secondaryDamage);
   assert.equal(state.timer, ENEMY_ARCHETYPES.warden.secondaryTelegraphSeconds);
+});
+
+
+test('RunProgressionSystem grants levels and offers three distinct upgrade choices', () => {
+  const progression = new RunProgressionSystem(UPGRADE_CATALOG, () => 0.25);
+  assert.equal(progression.gainExperience(99), 0);
+  assert.equal(progression.level, 1);
+  assert.equal(progression.gainExperience(1), 1);
+  assert.equal(progression.level, 2);
+  assert.equal(progression.experience, 0);
+  assert.equal(progression.experienceToNext, 135);
+  const choices = progression.getChoices();
+  assert.equal(choices.length, 3);
+  assert.equal(new Set(choices.map((choice) => choice.id)).size, 3);
+});
+
+test('RunProgressionSystem rejects invalid choices and advances queued level-ups one at a time', () => {
+  const progression = new RunProgressionSystem(UPGRADE_CATALOG, () => 0.4);
+  assert.equal(progression.gainExperience(500), 3);
+  assert.equal(progression.pendingLevelUps, 3);
+  const firstChoice = progression.getChoices()[0];
+  assert.ok(firstChoice);
+  assert.equal(progression.choose('not-a-real-upgrade'), null);
+  const chosen = progression.choose(firstChoice.id);
+  assert.equal(chosen?.id, firstChoice.id);
+  assert.equal(progression.pendingLevelUps, 2);
+  assert.equal(progression.getChoices().length, 3);
+  assert.equal(progression.choose('not-in-current-offer'), null);
+
+  while (progression.pendingLevelUps > 0) {
+    const nextChoice = progression.getChoices()[0];
+    assert.ok(nextChoice);
+    assert.ok(progression.choose(nextChoice.id));
+  }
+  assert.equal(progression.pendingLevelUps, 0);
+  assert.deepEqual(progression.getChoices(), []);
+});
+
+test('RunProgressionSystem enforces stack limits and filters maxed upgrades from later rolls', () => {
+  const progression = new RunProgressionSystem(UPGRADE_CATALOG, () => 0);
+  for (let count = 0; count < 3; count += 1) {
+    progression.gainExperience(count === 0 ? 100 : 135 + (count - 1) * 35);
+    const vitality = progression.getChoices().find((choice) => choice.id === 'vitality');
+    assert.ok(vitality);
+    assert.ok(progression.choose('vitality'));
+  }
+  assert.equal(progression.getStackCount('vitality'), 3);
+  progression.gainExperience(1000);
+  assert.equal(progression.getChoices().some((choice) => choice.id === 'vitality'), false);
+});
+
+test('RunProgressionSystem resets temporary upgrades, level, experience and XP multiplier for a new run', () => {
+  const progression = new RunProgressionSystem(UPGRADE_CATALOG, () => 0.999999);
+  progression.gainExperience(100);
+  assert.ok(progression.choose('arcane-bounty'));
+  assert.ok(progression.experienceGainMultiplier > 1);
+  progression.gainExperience(200);
+  progression.reset();
+  assert.equal(progression.level, 1);
+  assert.equal(progression.experience, 0);
+  assert.equal(progression.pendingLevelUps, 0);
+  assert.equal(progression.experienceGainMultiplier, 1);
+  assert.deepEqual(progression.getChoices(), []);
+});
+
+test('GameStateMachine pauses the run during upgrade selection and resumes afterward', () => {
+  const state = new GameStateMachine();
+  state.transition('playing');
+  assert.equal(state.transition('upgrade'), 'upgrade');
+  assert.throws(() => state.transition('paused'), /Invalid game phase transition/);
+  assert.equal(state.transition('playing'), 'playing');
+  assert.equal(state.transition('game-over'), 'game-over');
 });
