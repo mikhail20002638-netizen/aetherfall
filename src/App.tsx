@@ -76,6 +76,7 @@ function App() {
         host,
         (nextSnapshot) => {
           setSnapshot(nextSnapshot);
+          setMenuPanel((current) => nextSnapshot.phase === 'playing' ? null : current);
           setSoundEnabled(nextSnapshot.meta.settings.soundEnabled);
           setQuality(nextSnapshot.meta.settings.quality);
           setVolume(nextSnapshot.meta.settings.volume);
