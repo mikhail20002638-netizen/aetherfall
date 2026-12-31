@@ -1,0 +1,93 @@
+export const ENEMY_AI_PHASE = Object.freeze({
+  APPROACH: 'approach',
+  WINDUP: 'windup',
+  STRIKE: 'strike',
+  RECOVER: 'recover',
+  STUNNED: 'stunned',
+  DEFEATED: 'defeated',
+});
+
+/**
+ * Data-driven finite-state machine for an enemy attack cycle.
+ * The caller owns movement and world-space telegraph placement.
+ */
+export class EnemyAISystem {
+  createState(archetype, initialCooldown = 0) {
+    if (!archetype || !Number.isFinite(archetype.attackRange) || archetype.attackRange <= 0) {
+      throw new TypeError('EnemyAI requires a valid archetype');
+    }
+    return {
+      archetype,
+      phase: ENEMY_AI_PHASE.APPROACH,
+      timer: 0,
+      attackCooldown: Math.max(0, initialCooldown),
+      attackTargetX: 0,
+      attackTargetZ: 0,
+      hasAttackTarget: false,
+      strikeResolved: false,
+    };
+  }
+
+  update(state, deltaSeconds, targetDistance) {
+    if (!state || !Number.isFinite(deltaSeconds) || deltaSeconds < 0 ||
+        !Number.isFinite(targetDistance) || targetDistance < 0) {
+      throw new TypeError('EnemyAI update values must be finite and delta non-negative');
+    }
+    if (state.phase === ENEMY_AI_PHASE.DEFEATED || state.phase === ENEMY_AI_PHASE.STUNNED) return null;
+
+    if (state.phase === ENEMY_AI_PHASE.APPROACH) {
+      state.attackCooldown = Math.max(0, state.attackCooldown - deltaSeconds);
+      if (targetDistance <= state.archetype.attackRange && state.attackCooldown <= 0) {
+        state.phase = ENEMY_AI_PHASE.WINDUP;
+        state.timer = state.archetype.telegraphSeconds;
+        state.hasAttackTarget = false;
+        state.strikeResolved = false;
+        return ENEMY_AI_PHASE.WINDUP;
+      }
+      return null;
+    }
+
+    state.timer = Math.max(0, state.timer - deltaSeconds);
+    if (state.timer > 0) return null;
+
+    if (state.phase === ENEMY_AI_PHASE.WINDUP) {
+      state.phase = ENEMY_AI_PHASE.STRIKE;
+      state.timer = state.archetype.strikeSeconds;
+      if (!state.strikeResolved) {
+        state.strikeResolved = true;
+        return ENEMY_AI_PHASE.STRIKE;
+      }
+      return null;
+    }
+
+    if (state.phase === ENEMY_AI_PHASE.STRIKE) {
+      state.phase = ENEMY_AI_PHASE.RECOVER;
+      state.timer = state.archetype.recoverySeconds;
+      return ENEMY_AI_PHASE.RECOVER;
+    }
+
+    if (state.phase === ENEMY_AI_PHASE.RECOVER) {
+      state.phase = ENEMY_AI_PHASE.APPROACH;
+      state.attackCooldown = state.archetype.attackCooldown;
+      return ENEMY_AI_PHASE.APPROACH;
+    }
+    return null;
+  }
+
+  reset(state, initialCooldown = 0) {
+    state.phase = ENEMY_AI_PHASE.APPROACH;
+    state.timer = 0;
+    state.attackCooldown = Math.max(0, initialCooldown);
+    state.attackTargetX = 0;
+    state.attackTargetZ = 0;
+    state.hasAttackTarget = false;
+    state.strikeResolved = false;
+  }
+
+  defeat(state) {
+    state.phase = ENEMY_AI_PHASE.DEFEATED;
+    state.timer = 0;
+    state.hasAttackTarget = false;
+    state.strikeResolved = true;
+  }
+}
