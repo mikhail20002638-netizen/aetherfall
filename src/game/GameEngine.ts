@@ -287,8 +287,6 @@ export class GameEngine {
     this.player.position.set(0, 0, 0);
     this.player.rotation.set(0, 0, 0);
     this.animationController.reset();
-    this.health = this.maxHealth;
-    this.mana = this.maxMana;
     this.maxHealth = 100;
     this.maxMana = 100;
     this.manaRegeneration = 9.5;
