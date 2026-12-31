@@ -36,8 +36,13 @@ Production-проверка:
 npm run typecheck
 npm test
 npm run build
+npm run test:e2e
 npm run preview
 ```
+
+## Browser smoke tests
+
+`npm run test:e2e` запускает Chromium через Playwright. Проверяются WebGL canvas, экраны магазина/Кодекса/достижений/настроек, сохранение настроек после перезагрузки, пауза, возврат к игре и мобильная ширина.
 
 ## Управление
 

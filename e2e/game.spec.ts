@@ -1,0 +1,97 @@
+import { expect, test } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  await page.goto('/');
+  await expect(page).toHaveTitle(/AETHERFALL — Эфирный Разлом/);
+  await expect(page.locator('canvas.world-renderer')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Войти в разлом' })).toBeVisible();
+  test.info().annotations.push({
+    type: 'runtime-errors',
+    description: 'Unexpected page errors are checked by the final assertion in each test.',
+  });
+  (page as typeof page & { __pageErrors?: string[] }).__pageErrors = pageErrors;
+});
+
+async function expectNoPageErrors(page: import('@playwright/test').Page): Promise<void> {
+  const errors = (page as typeof page & { __pageErrors?: string[] }).__pageErrors ?? [];
+  expect(errors, 'The page should not emit uncaught JavaScript errors').toEqual([]);
+}
+
+test('loads the 3D scene and navigates to all persistent menu panels', async ({ page }) => {
+  const canvas = page.locator('canvas.world-renderer');
+  await expect(canvas).toBeVisible();
+  await expect.poll(async () => canvas.evaluate((element: HTMLCanvasElement) => element.width)).toBeGreaterThan(0);
+  await expect.poll(async () => canvas.evaluate((element: HTMLCanvasElement) => element.height)).toBeGreaterThan(0);
+
+  await page.getByRole('button', { name: 'Лавка Хранителя' }).click();
+  await expect(page.getByRole('heading', { name: 'Лавка Хранителя' })).toBeVisible();
+  await expect(page.locator('.meta-upgrade-tile')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Вернуться в главное меню' }).click();
+
+  await page.getByRole('button', { name: 'Кодекс' }).click();
+  await expect(page.getByRole('heading', { name: 'Кодекс' })).toBeVisible();
+  await expect(page.locator('.codex-entry')).toHaveCount(5);
+  await page.getByRole('button', { name: 'Вернуться в главное меню' }).click();
+
+  await page.getByRole('button', { name: 'Достижения' }).click();
+  await expect(page.getByRole('heading', { name: 'Достижения' })).toBeVisible();
+  await expect(page.locator('.achievement-card')).toHaveCount(5);
+  await page.getByRole('button', { name: 'Вернуться в главное меню' }).click();
+
+  await page.getByRole('button', { name: 'Настройки' }).click();
+  await expect(page.getByRole('heading', { name: 'Настройки' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Низкое' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Среднее' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Высокое' })).toBeVisible();
+  await expect(page.getByRole('slider', { name: 'Громкость звуковых эффектов' })).toBeVisible();
+
+  await expectNoPageErrors(page);
+});
+
+test('persists graphics and sound settings across a page reload', async ({ page }) => {
+  await page.getByRole('button', { name: 'Настройки' }).click();
+  await page.getByRole('button', { name: 'Высокое' }).click();
+  await expect(page.getByRole('button', { name: 'Высокое' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Выключить звук' }).click();
+  await expect(page.getByRole('button', { name: 'Включить звук' })).toBeVisible();
+
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('aetherfall-meta') ?? '{}'));
+  expect(saved.settings.quality).toBe('high');
+  expect(saved.settings.soundEnabled).toBe(false);
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Настройки' }).click();
+  await expect(page.getByRole('button', { name: 'Высокое' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Включить звук' })).toBeVisible();
+  await expectNoPageErrors(page);
+});
+
+test('starts a run, pauses, changes settings without resuming, then resumes cleanly', async ({ page }) => {
+  await page.getByRole('button', { name: 'Войти в разлом' }).click();
+  await expect(page.getByRole('button', { name: 'Пауза' })).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: 'Пауза' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Настройки' }).click();
+  await expect(page.getByRole('heading', { name: 'Настройки' })).toBeVisible();
+  await page.getByRole('button', { name: 'Низкое' }).click();
+  await expect(page.getByRole('button', { name: 'Низкое' })).toHaveAttribute('aria-pressed', 'true');
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Пауза' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Настройки' })).toHaveCount(0);
+  await expectNoPageErrors(page);
+});
+
+test('menu panels fit a narrow mobile viewport without horizontal overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Достижения' }).click();
+  await expect(page.getByRole('heading', { name: 'Достижения' })).toBeVisible();
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(overflow).toBe(false);
+  await expectNoPageErrors(page);
+});
