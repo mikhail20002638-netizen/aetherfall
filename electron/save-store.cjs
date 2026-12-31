@@ -51,10 +51,11 @@ function registerSaveStore(ipcMain, app) {
   const tempPath = path.join(directory, 'save.json.tmp');
 
   const read = () => readSaveFile(savePath, backupPath);
-  const write = (values) => {
+  const write = (values, replace = false) => {
     try {
       const current = read();
-      const next = { version: SAVE_VERSION, values: { ...current.values, ...values } };
+      const nextValues = replace ? { ...values } : { ...current.values, ...values };
+      const next = { version: SAVE_VERSION, values: nextValues };
       const serialized = JSON.stringify(next, null, 2);
       if (Buffer.byteLength(serialized, 'utf8') > MAX_SAVE_BYTES) {
         return { ok: false, error: 'Save data exceeds the 1 MB safety limit' };
@@ -104,7 +105,7 @@ function registerSaveStore(ipcMain, app) {
     }
     const values = { ...read().values };
     delete values[key];
-    event.returnValue = write(values);
+    event.returnValue = write(values, true);
   });
 }
 
