@@ -259,7 +259,11 @@ export class GameEngine {
 
   restart(): void {
     if (this.disposed) return;
-    for (const enemy of this.enemies) this.scene.remove(enemy.group);
+    for (const enemy of this.enemies) {
+      this.scene.remove(enemy.group);
+      this.scene.remove(enemy.warning);
+      this.enemyAI.defeat(enemy.ai);
+    }
     this.enemies.length = 0;
     for (const projectile of this.projectiles) {
       projectile.active = false;
