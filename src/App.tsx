@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AudioLines,
-  AudioOff,
+  RadioOff,
   ChevronRight,
   CircleHelp,
   Heart,
@@ -136,7 +136,7 @@ function App() {
                 aria-label={soundEnabled ? 'Выключить звук' : 'Включить звук'}
                 title={soundEnabled ? 'Звук включён' : 'Звук выключен'}
               >
-                {soundEnabled ? <AudioLines size={17} /> : <AudioOff size={17} />}
+                {soundEnabled ? <AudioLines size={17} /> : <RadioOff size={17} />}
               </button>
               {phase === 'playing' && (
                 <button className="icon-button" onClick={togglePause} aria-label="Пауза" title="Пауза · Esc">

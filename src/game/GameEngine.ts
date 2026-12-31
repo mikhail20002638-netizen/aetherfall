@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { GamePhase, GameSignal, GameSnapshot, SignalListener, SnapshotListener } from './types';
+import type { GamePhase, SignalListener, SnapshotListener } from './types';
 
 interface Enemy {
   group: THREE.Group;
