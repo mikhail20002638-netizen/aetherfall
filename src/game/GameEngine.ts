@@ -202,7 +202,7 @@ export class GameEngine {
     }
     if (this.phase === 'paused') {
       this.transitionPhase('playing');
-        this.emitSnapshot(true);
+      this.emitSnapshot(true);
       this.playTone(390, 0.1, 'sine');
     }
   }
