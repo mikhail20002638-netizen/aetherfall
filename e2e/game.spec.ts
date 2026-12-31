@@ -173,7 +173,6 @@ test('selects a mage, equips three runes including echo, and carries the chosen 
   const boltSlot = page.locator('.rune-slot-panel').first();
   await boltSlot.getByRole('button', { name: /Раздвоенная формула/ }).click();
   await boltSlot.getByRole('button', { name: /Самонаведение/ }).click();
-  await boltSlot.getByRole('button', { name: /Вампирская грань/ }).click();
   await boltSlot.getByRole('button', { name: /Эхо формулы/ }).click();
   await expect(boltSlot.locator('.rune-slot-selected')).toContainText('Эхо формулы');
   await expect(boltSlot.locator('.rune-slot-heading')).toContainText('3 / 3');
