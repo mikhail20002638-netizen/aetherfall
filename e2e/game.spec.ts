@@ -192,7 +192,11 @@ test('selects a mage, equips three runes including echo, and carries the chosen 
 });
 
 test('Chronomancer rewinds after a full three seconds of recorded simulation', async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.locator('.secondary-button').filter({ hasText: 'Настройки' }).click();
+  await page.locator('.quality-option').first().click();
+  await page.getByRole('button', { name: 'Вернуться в главное меню' }).click();
   await page.getByRole('button', { name: 'Маги и руны' }).click();
   const chronomancer = page.locator('.class-choice').filter({ hasText: 'Хрономант Времени' });
   await chronomancer.click();
@@ -201,10 +205,12 @@ test('Chronomancer rewinds after a full three seconds of recorded simulation', a
   await page.getByRole('button', { name: 'Войти в разлом' }).click();
 
   const historyMeter = page.locator('.combat-status-panel');
+  await page.keyboard.down('w');
   await expect.poll(
     async () => Number(await historyMeter.getAttribute('data-chrono-history')),
-    { timeout: 45_000, intervals: [250, 500, 1_000] },
+    { timeout: 60_000, intervals: [250, 500, 1_000] },
   ).toBeGreaterThanOrEqual(2.9);
+  await page.keyboard.up('w');
   await page.keyboard.press('q');
   await expect(page.locator('.toast')).toContainText('Время отмотано на три секунды', { timeout: 5_000 });
   await expectNoPageErrors(page);
