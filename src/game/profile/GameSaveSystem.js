@@ -2,6 +2,13 @@ export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'aetherfall-save';
 
 const BASE_CODEX = Object.freeze(['mage', 'arena', 'spell-ether-bolt', 'spell-aether-nova']);
+const KNOWN_CODEX_IDS = new Set([
+  ...BASE_CODEX,
+  'enemy-stalker',
+  'enemy-brute',
+  'enemy-warden',
+  'shards',
+]);
 
 function defaultStorage() {
   try {
@@ -26,7 +33,7 @@ function normalizeSave(raw, legacyBestScore = 0) {
   const oldSettings = isRecord(value.settings) ? value.settings : {};
   const oldStats = isRecord(value.stats) ? value.stats : {};
   const codexEntries = Array.isArray(value.codexEntries)
-    ? [...new Set(value.codexEntries.filter((entry) => typeof entry === 'string'))]
+    ? [...new Set(value.codexEntries.filter((entry) => typeof entry === 'string' && KNOWN_CODEX_IDS.has(entry)))]
     : [...BASE_CODEX];
 
   return {
@@ -73,6 +80,10 @@ export class GameSaveSystem {
         const parsed = JSON.parse(serialized);
         if (isRecord(parsed) && parsed.version === SAVE_VERSION) {
           return normalizeSave(parsed, legacyBestScore);
+        }
+        if (isRecord(parsed) && Number.isFinite(parsed.version) && parsed.version > SAVE_VERSION) {
+          // Never overwrite a save written by a newer game build.
+          return normalizeSave({}, legacyBestScore);
         }
         // Older or partially written records are normalized through the current schema.
         const migrated = normalizeSave(parsed, legacyBestScore);
