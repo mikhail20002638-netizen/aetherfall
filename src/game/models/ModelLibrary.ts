@@ -89,17 +89,22 @@ export class ModelLibrary {
         if (Number.isFinite(deltaSeconds) && deltaSeconds > 0) mixer.update(Math.min(deltaSeconds, 0.05));
       },
       attachToSocket: (socketName, object) => {
-        const socket = root.getObjectByName(socketName) ??
-          (() => {
-            let match: THREE.Object3D | undefined;
-            root.traverse((node) => {
-              if (!match && node.name.toLowerCase() === socketName.toLowerCase()) match = node;
-            });
-            return match;
-          })();
-        if (!socket) return false;
-        socket.add(object);
-        return true;
+        const exact = root.getObjectByName(socketName);
+        if (exact) {
+          exact.add(object);
+          return true;
+        }
+        const pending: THREE.Object3D[] = [root];
+        while (pending.length > 0) {
+          const node = pending.pop();
+          if (!node) continue;
+          if (node.name.toLowerCase() === socketName.toLowerCase()) {
+            node.add(object);
+            return true;
+          }
+          for (const child of node.children) pending.push(child);
+        }
+        return false;
       },
       dispose: () => {
         mixer.stopAllAction();
