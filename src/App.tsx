@@ -15,7 +15,7 @@ import {
   Trophy,
   WandSparkles,
 } from 'lucide-react';
-import { GameEngine } from './game/GameEngine';
+import { GameRuntime } from './game/GameRuntime';
 import type { GamePhase, GameSignal, GameSnapshot } from './game/types';
 import { ru } from './game/locale';
 
@@ -37,7 +37,7 @@ function meterValue(value: number, max: number): number {
 
 function App() {
   const hostRef = useRef<HTMLDivElement>(null);
-  const engineRef = useRef<GameEngine | null>(null);
+  const engineRef = useRef<GameRuntime | null>(null);
   const [snapshot, setSnapshot] = useState<GameSnapshot>(initialSnapshot);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [signal, setSignal] = useState<GameSignal | null>(null);
@@ -47,9 +47,9 @@ function App() {
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    let engine: GameEngine | null = null;
+    let engine: GameRuntime | null = null;
     try {
-      engine = new GameEngine(
+      engine = new GameRuntime(
         host,
         (nextSnapshot) => setSnapshot(nextSnapshot),
         (nextSignal) => {
