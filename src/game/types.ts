@@ -1,4 +1,5 @@
 import type { UpgradeId } from './progression/UpgradeCatalog.js';
+import type { PermanentUpgradeLevels } from './profile/MetaUpgradeCatalog.js';
 
 export type GamePhase = 'menu' | 'playing' | 'paused' | 'upgrade' | 'game-over';
 
@@ -24,6 +25,17 @@ export interface GameSnapshot {
   bestScore: number;
   wave: number;
   enemies: number;
+  metaCurrency: number;
+  permanentUpgrades: Readonly<PermanentUpgradeLevels>;
+  codexEntries: readonly string[];
+  soundEnabled: boolean;
+  runBankedShards: number;
+  stats: Readonly<{
+    totalRuns: number;
+    highestWave: number;
+    bossesDefeated: number;
+    enemiesDefeated: number;
+  }>;
 }
 
 export interface GameSignal {
