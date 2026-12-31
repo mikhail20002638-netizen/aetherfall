@@ -260,6 +260,8 @@ export class GameEngine {
 
   start(): void {
     if (this.phase !== 'menu') return;
+    this.health = this.maxHealth;
+    this.mana = this.maxMana;
     this.transitionPhase('playing');
     this.spawnWave();
     this.emitSnapshot(true);
@@ -774,6 +776,7 @@ export class GameEngine {
       this.metaProgression.recordBestScore(this.bestScore);
     }
     this.enemiesDefeated += 1;
+    this.metaProgression.unlockCodexEntry('shards');
     if (enemy.archetype.id === 'warden') this.bossesDefeated += 1;
     this.metaProgression.unlockCodexEntry('enemy-' + enemy.archetype.id);
     this.mana = Math.min(this.maxMana, this.mana + 7);
