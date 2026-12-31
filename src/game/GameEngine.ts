@@ -8,6 +8,8 @@ import type { WizardRig } from './animation/AnimationController.js';
 import { InputSystem } from './systems/InputSystem.js';
 import { CollisionSystem } from './systems/CollisionSystem.js';
 import { MovementSystem } from './systems/MovementSystem.js';
+import { DamageSystem } from './systems/DamageSystem.js';
+import { ETHER_BOLT, AETHER_NOVA } from './spells/SpellCatalog.js';
 import {
   ARENA_OBSTACLES,
   ARENA_RADIUS,
@@ -34,6 +36,8 @@ interface Projectile {
   life: number;
   active: boolean;
   damage: number;
+  radius: number;
+  attackToken: object | null;
 }
 
 interface Particle {
@@ -62,6 +66,7 @@ export class GameEngine {
   private readonly movementResult = { x: 0, z: 0 };
   private readonly spawnResult = { x: 0, z: 0 };
   private readonly projectilePrevious = new THREE.Vector3();
+  private readonly damageSystem = new DamageSystem();
   private readonly enemies: Enemy[] = [];
   private readonly projectiles: Projectile[] = [];
   private readonly particles: Particle[] = [];
@@ -87,6 +92,8 @@ export class GameEngine {
   private readonly warningMaterial: THREE.MeshBasicMaterial;
   private readonly projectileMaterial: THREE.MeshBasicMaterial;
   private readonly particleMaterial: THREE.MeshBasicMaterial;
+  private readonly novaMaterial: THREE.MeshBasicMaterial;
+  private readonly novaMesh: THREE.Mesh;
   private readonly playerCore: THREE.Mesh;
   private readonly playerCoreMaterial: THREE.MeshStandardMaterial;
   private readonly relicGeometry: THREE.OctahedronGeometry;
@@ -108,6 +115,8 @@ export class GameEngine {
   private dashCooldown = 0;
   private dashTime = 0;
   private invulnerability = 0;
+  private specialCooldown = 0;
+  private novaLife = 0;
   private gameTime = 0;
   private lastSnapshotAt = 0;
   private lastSnapshotPhase: GamePhase = 'menu';
@@ -181,6 +190,18 @@ export class GameEngine {
     this.scene.add(this.player);
     this.playerCore = this.player.getObjectByName('player-core') as THREE.Mesh;
     this.createPools();
+    const novaGeometry = this.trackGeometry(new THREE.RingGeometry(0.65, 0.82, 64));
+    this.novaMaterial = this.makeBasic({
+      color: 0x7cf5ff,
+      transparent: true,
+      opacity: 0.84,
+      side: THREE.DoubleSide,
+    });
+    this.novaMesh = new THREE.Mesh(novaGeometry, this.novaMaterial);
+    this.novaMesh.rotation.x = -Math.PI / 2;
+    this.novaMesh.position.y = 0.075;
+    this.novaMesh.visible = false;
+    this.scene.add(this.novaMesh);
 
     this.camera.position.set(0, 25, 27);
     this.camera.lookAt(0, 0, 0);
@@ -238,6 +259,7 @@ export class GameEngine {
     this.enemies.length = 0;
     for (const projectile of this.projectiles) {
       projectile.active = false;
+      projectile.attackToken = null;
       projectile.mesh.visible = false;
     }
     for (const particle of this.particles) {
@@ -254,6 +276,9 @@ export class GameEngine {
     this.waveDelay = -1;
     this.castCooldown = 0;
     this.dashCooldown = 0;
+    this.specialCooldown = 0;
+    this.novaLife = 0;
+    this.novaMesh.visible = false;
     this.dashTime = 0;
     this.invulnerability = 0;
     this.input.clear();
@@ -298,6 +323,7 @@ export class GameEngine {
     this.gameTime += delta;
     this.castCooldown = Math.max(0, this.castCooldown - delta);
     this.dashCooldown = Math.max(0, this.dashCooldown - delta);
+    this.specialCooldown = Math.max(0, this.specialCooldown - delta);
     this.dashTime = Math.max(0, this.dashTime - delta);
     this.invulnerability = Math.max(0, this.invulnerability - delta);
     this.mana = Math.min(this.maxMana, this.mana + delta * 9.5);
@@ -305,6 +331,7 @@ export class GameEngine {
     this.updatePlayer(delta);
     this.updateEnemies(delta);
     this.updateProjectiles(delta);
+    this.updateNova(delta);
     this.updateParticles(delta);
     this.updateRelics();
     this.updateCamera(delta);
@@ -426,6 +453,7 @@ export class GameEngine {
 
       if (projectile.life <= 0) {
         projectile.active = false;
+        projectile.attackToken = null;
         projectile.mesh.visible = false;
         continue;
       }
@@ -435,9 +463,10 @@ export class GameEngine {
         this.projectilePrevious.z,
         projectile.mesh.position.x,
         projectile.mesh.position.z,
-        0.17,
+        projectile.radius,
       )) {
         projectile.active = false;
+        projectile.attackToken = null;
         projectile.mesh.visible = false;
         continue;
       }
@@ -452,16 +481,20 @@ export class GameEngine {
           projectile.mesh.position.z,
           enemy.group.position.x,
           enemy.group.position.z,
-          ENEMY_COLLIDER_RADIUS + 0.17,
+          ENEMY_COLLIDER_RADIUS + projectile.radius,
         );
         if (!hit) continue;
 
-        enemy.health -= projectile.damage;
-        this.spawnBurst(enemy.group.position, 8);
+        const hitApplied = projectile.attackToken !== null &&
+          this.damageSystem.apply(enemy, projectile.damage, projectile.attackToken);
         projectile.active = false;
+        projectile.attackToken = null;
         projectile.mesh.visible = false;
-        this.playTone(300, 0.055, 'sine');
-        if (enemy.health <= 0) this.defeatEnemy(index);
+        if (hitApplied) {
+          this.spawnBurst(enemy.group.position, 8);
+          this.playTone(300, 0.055, 'sine');
+          if (enemy.health <= 0) this.defeatEnemy(index);
+        }
         break;
       }
     }
@@ -590,7 +623,7 @@ export class GameEngine {
   }
 
   private cast(): void {
-    if (this.phase !== 'playing' || this.castCooldown > 0 || this.mana < 18) return;
+    if (this.phase !== 'playing' || this.castCooldown > 0 || this.mana < ETHER_BOLT.manaCost) return;
     const direction = this.tempVector.subVectors(this.aimPoint, this.player.position).setY(0);
     if (direction.lengthSq() < 0.01) direction.set(0, 0, -1);
     direction.normalize();
@@ -598,9 +631,11 @@ export class GameEngine {
     const projectile = this.projectiles.find((entry) => !entry.active);
     if (!projectile) return;
     projectile.active = true;
-    projectile.life = 1.35;
-    projectile.damage = 38;
-    projectile.velocity.copy(direction).multiplyScalar(18);
+    projectile.life = ETHER_BOLT.lifetimeSeconds;
+    projectile.damage = ETHER_BOLT.damage;
+    projectile.radius = ETHER_BOLT.radius;
+    projectile.attackToken = this.damageSystem.createAttackToken();
+    projectile.velocity.copy(direction).multiplyScalar(ETHER_BOLT.speed);
     projectile.mesh.position.set(
       this.player.position.x + direction.x * 0.82,
       1.12,
@@ -608,11 +643,59 @@ export class GameEngine {
     );
     projectile.mesh.visible = true;
     projectile.mesh.scale.setScalar(1);
-    this.mana -= 18;
-    this.castCooldown = 0.31;
+    this.mana -= ETHER_BOLT.manaCost;
+    this.castCooldown = ETHER_BOLT.cooldownSeconds;
     this.animationController.trigger('cast');
     this.playTone(580, 0.11, 'sine');
     this.emitSnapshot();
+  }
+
+  private castNova(): void {
+    if (
+      this.phase !== 'playing' ||
+      this.specialCooldown > 0 ||
+      this.mana < AETHER_NOVA.manaCost
+    ) return;
+
+    this.mana -= AETHER_NOVA.manaCost;
+    this.specialCooldown = AETHER_NOVA.cooldownSeconds;
+    this.novaLife = AETHER_NOVA.effectDurationSeconds;
+    this.novaMesh.position.set(this.player.position.x, 0.075, this.player.position.z);
+    this.novaMesh.scale.setScalar(0.35);
+    this.novaMaterial.opacity = 0.84;
+    this.novaMesh.visible = true;
+
+    const attackToken = this.damageSystem.createAttackToken();
+    const radiusSq = AETHER_NOVA.radius * AETHER_NOVA.radius;
+    for (let index = this.enemies.length - 1; index >= 0; index -= 1) {
+      const enemy = this.enemies[index];
+      if (!enemy) continue;
+      const dx = enemy.group.position.x - this.player.position.x;
+      const dz = enemy.group.position.z - this.player.position.z;
+      if (dx * dx + dz * dz > radiusSq) continue;
+      if (!this.damageSystem.apply(enemy, AETHER_NOVA.damage, attackToken)) continue;
+      this.spawnBurst(enemy.group.position, 14);
+      if (enemy.health <= 0) this.defeatEnemy(index);
+    }
+
+    this.animationController.trigger('cast');
+    this.playTone(260, 0.28, 'sawtooth');
+    this.onSignal({
+      type: 'toast',
+      text: 'Эфирный импульс рассеял ближайшие тени.',
+      tone: 'success',
+    });
+    this.emitSnapshot(true);
+  }
+
+  private updateNova(delta: number): void {
+    if (this.novaLife <= 0) return;
+    this.novaLife = Math.max(0, this.novaLife - delta);
+    const progress = 1 - this.novaLife / AETHER_NOVA.effectDurationSeconds;
+    const targetScale = AETHER_NOVA.radius / 0.82;
+    this.novaMesh.scale.setScalar(THREE.MathUtils.lerp(0.35, targetScale, progress));
+    this.novaMaterial.opacity = 0.84 * (1 - progress);
+    if (this.novaLife <= 0) this.novaMesh.visible = false;
   }
 
   private spawnBurst(position: THREE.Vector3, amount: number): void {
@@ -644,7 +727,7 @@ export class GameEngine {
       const mesh = new THREE.Mesh(this.projectileGeometry, this.projectileMaterial);
       mesh.visible = false;
       this.scene.add(mesh);
-      this.projectiles.push({ mesh, velocity: new THREE.Vector3(), life: 0, active: false, damage: 38 });
+      this.projectiles.push({ mesh, velocity: new THREE.Vector3(), life: 0, active: false, damage: ETHER_BOLT.damage, radius: ETHER_BOLT.radius, attackToken: null });
     }
     for (let index = 0; index < 72; index += 1) {
       const mesh = new THREE.Mesh(this.particleGeometry, this.particleMaterial);
@@ -973,6 +1056,11 @@ export class GameEngine {
     if (event.code === 'Space') {
       event.preventDefault();
       if (!event.repeat) this.cast();
+      return;
+    }
+    if (event.code === 'KeyE') {
+      event.preventDefault();
+      if (!event.repeat) this.castNova();
       return;
     }
     this.input.keyDown(event.code, event.repeat);
