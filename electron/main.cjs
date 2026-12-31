@@ -69,12 +69,18 @@ function registerWindowIpc() {
   });
   ipcMain.handle('window:toggle-fullscreen', toggleFullscreen);
   ipcMain.handle('window:set-resolution', (_event, preset) => setResolution(preset));
-  ipcMain.handle('window:get-state', () => ({
-    fullscreen: Boolean(mainWindow && mainWindow.isFullScreen()),
-    maximized: Boolean(mainWindow && mainWindow.isMaximized()),
-    bounds: mainWindow && !mainWindow.isDestroyed() ? mainWindow.getBounds() : null,
-    display: screen.getDisplayMatching(mainWindow && !mainWindow.isDestroyed() ? mainWindow.getBounds() : undefined).workAreaSize,
-  }));
+  ipcMain.handle('window:get-state', () => {
+    const activeWindow = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+    const display = activeWindow
+      ? screen.getDisplayMatching(activeWindow.getBounds())
+      : screen.getPrimaryDisplay();
+    return {
+      fullscreen: Boolean(activeWindow && activeWindow.isFullScreen()),
+      maximized: Boolean(activeWindow && activeWindow.isMaximized()),
+      bounds: activeWindow ? activeWindow.getBounds() : null,
+      display: display.workAreaSize,
+    };
+  });
 }
 
 function createWindow() {
