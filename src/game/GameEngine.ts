@@ -508,7 +508,9 @@ export class GameEngine {
     this.updateProjectiles(delta);
     this.updateNova(delta);
     this.updateParticles(delta);
-    this.updateRelics(delta);
+    this.worldEnvironment?.update(this.gameTime, delta);
+    this.wizardVisual?.update(delta, this.gameTime);
+    this.loadedWizardModel?.update(delta);
     this.updateCamera(delta);
     this.updateWaveTimer(delta);
     this.animationController.update(delta, this.gameTime);
