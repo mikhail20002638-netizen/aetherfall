@@ -3,6 +3,8 @@ name: Build and deploy Aetherfall
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -29,6 +31,7 @@ jobs:
       - name: Generate reproducible npm lockfile
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Commit npm lockfile when first generated
+        if: github.event_name == 'push'
         run: |
           if [ -n "$(git status --porcelain -- package-lock.json)" ]; then
             git config user.name "github-actions[bot]"
@@ -46,6 +49,7 @@ jobs:
       - name: Production build
         run: npm run build -- --base=/aetherfall/
       - name: Check GitHub Pages configuration
+        if: github.event_name == 'push'
         id: pages
         env:
           GH_TOKEN: ${{ github.token }}
@@ -58,12 +62,13 @@ jobs:
             echo "::notice::GitHub Pages is not enabled yet; deployment is skipped while build and tests remain green."
           fi
       - name: Upload Pages artifact
+        if: github.event_name == 'push'
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
   deploy:
-    if: needs.build.outputs.pages_enabled == 'true'
+    if: github.event_name == 'push' && needs.build.outputs.pages_enabled == 'true'
     needs: build
     environment:
       name: github-pages

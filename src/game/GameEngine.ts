@@ -3,6 +3,17 @@ import type { GamePhase, SignalListener, SnapshotListener } from './types';
 import { GameLoop } from './runtime/GameLoop.js';
 import { PauseManager } from './runtime/PauseManager.js';
 import { GameStateMachine } from './runtime/GameStateMachine.js';
+import { InputSystem } from './systems/InputSystem.js';
+import { CollisionSystem } from './systems/CollisionSystem.js';
+import { MovementSystem } from './systems/MovementSystem.js';
+import {
+  ARENA_OBSTACLES,
+  ARENA_RADIUS,
+  ENEMY_COLLIDER_RADIUS,
+  PLAYER_COLLIDER_RADIUS,
+  PILLAR_OBSTACLES,
+  RUIN_OBSTACLES,
+} from './arena/arenaConfig';
 
 interface Enemy {
   group: THREE.Group;
@@ -43,7 +54,12 @@ export class GameEngine {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly geometries = new Set<THREE.BufferGeometry>();
   private readonly materials = new Set<THREE.Material>();
-  private readonly keys = new Set<string>();
+  private readonly input = new InputSystem();
+  private readonly collisionSystem = new CollisionSystem(ARENA_RADIUS, ARENA_OBSTACLES);
+  private readonly movementSystem = new MovementSystem(this.collisionSystem);
+  private readonly movementResult = { x: 0, z: 0 };
+  private readonly spawnResult = { x: 0, z: 0 };
+  private readonly projectilePrevious = new THREE.Vector3();
   private readonly enemies: Enemy[] = [];
   private readonly projectiles: Projectile[] = [];
   private readonly particles: Particle[] = [];
@@ -89,7 +105,6 @@ export class GameEngine {
   private dashCooldown = 0;
   private dashTime = 0;
   private invulnerability = 0;
-  private dashRequested = false;
   private gameTime = 0;
   private lastSnapshotAt = 0;
   private lastSnapshotPhase: GamePhase = 'menu';
@@ -195,7 +210,7 @@ export class GameEngine {
   togglePause(): void {
     if (this.phase === 'playing') {
       this.transitionPhase('paused');
-      this.keys.clear();
+      this.input.clear();
       this.emitSnapshot(true);
       this.playTone(260, 0.09, 'sine');
       return;
@@ -230,8 +245,7 @@ export class GameEngine {
     this.dashCooldown = 0;
     this.dashTime = 0;
     this.invulnerability = 0;
-    this.dashRequested = false;
-    this.keys.clear();
+    this.input.clear();
     this.transitionPhase('playing');
     this.spawnWave();
     this.emitSnapshot(true);
@@ -261,7 +275,7 @@ export class GameEngine {
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
     if (this.audioContext) void this.audioContext.close();
-    this.keys.clear();
+    this.input.clear();
   }
 
   private transitionPhase(nextPhase: GamePhase): void {
@@ -288,14 +302,9 @@ export class GameEngine {
   }
 
   private updatePlayer(delta: number): void {
-    this.moveDirection.set(0, 0, 0);
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) this.moveDirection.z -= 1;
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) this.moveDirection.z += 1;
-    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) this.moveDirection.x -= 1;
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) this.moveDirection.x += 1;
-    if (this.moveDirection.lengthSq() > 0) this.moveDirection.normalize();
+    this.input.readMovement(this.moveDirection);
 
-    if (this.dashRequested && this.dashCooldown <= 0) {
+    if (this.input.consumeDashRequest() && this.dashCooldown <= 0) {
       this.dashDirection.copy(this.moveDirection);
       if (this.dashDirection.lengthSq() < 0.01) {
         this.dashDirection.subVectors(this.aimPoint, this.player.position).setY(0);
@@ -308,20 +317,27 @@ export class GameEngine {
       this.spawnBurst(this.player.position, 10);
       this.playTone(680, 0.11, 'triangle');
     }
-    this.dashRequested = false;
 
+    let movementX = 0;
+    let movementZ = 0;
     if (this.dashTime > 0) {
-      this.player.position.addScaledVector(this.dashDirection, delta * 18);
+      movementX = this.dashDirection.x * delta * 18;
+      movementZ = this.dashDirection.z * delta * 18;
     } else if (this.moveDirection.lengthSq() > 0) {
-      this.player.position.addScaledVector(this.moveDirection, delta * 6.4);
+      movementX = this.moveDirection.x * delta * 6.4;
+      movementZ = this.moveDirection.z * delta * 6.4;
     }
 
-    const radius = Math.hypot(this.player.position.x, this.player.position.z);
-    const boundary = 16.35;
-    if (radius > boundary) {
-      this.player.position.x = (this.player.position.x / radius) * boundary;
-      this.player.position.z = (this.player.position.z / radius) * boundary;
-    }
+    this.movementSystem.moveCircle(
+      this.player.position.x,
+      this.player.position.z,
+      movementX,
+      movementZ,
+      PLAYER_COLLIDER_RADIUS,
+      this.movementResult,
+    );
+    this.player.position.x = this.movementResult.x;
+    this.player.position.z = this.movementResult.z;
 
     this.player.position.y = Math.sin(this.gameTime * 2.3) * 0.055;
     const lookX = this.aimPoint.x - this.player.position.x;
@@ -364,8 +380,16 @@ export class GameEngine {
         enemy.attackCooldown = Math.max(0, enemy.attackCooldown - delta);
         if (distance > 2.45) {
           const inverse = distance > 0.001 ? 1 / distance : 0;
-          enemy.group.position.x += dx * inverse * enemy.speed * delta;
-          enemy.group.position.z += dz * inverse * enemy.speed * delta;
+          this.movementSystem.moveCircle(
+            enemy.group.position.x,
+            enemy.group.position.z,
+            dx * inverse * enemy.speed * delta,
+            dz * inverse * enemy.speed * delta,
+            ENEMY_COLLIDER_RADIUS,
+            this.movementResult,
+          );
+          enemy.group.position.x = this.movementResult.x;
+          enemy.group.position.z = this.movementResult.z;
         }
         if (distance < 3.35 && enemy.attackCooldown <= 0) {
           enemy.telegraphTime = 0.92;
@@ -374,11 +398,6 @@ export class GameEngine {
         }
       }
 
-      const arenaDistance = Math.hypot(enemy.group.position.x, enemy.group.position.z);
-      if (arenaDistance > 17.05) {
-        enemy.group.position.x *= 17.05 / arenaDistance;
-        enemy.group.position.z *= 17.05 / arenaDistance;
-      }
     }
   }
 
@@ -386,6 +405,7 @@ export class GameEngine {
     for (const projectile of this.projectiles) {
       if (!projectile.active) continue;
       projectile.life -= delta;
+      this.projectilePrevious.copy(projectile.mesh.position);
       projectile.mesh.position.addScaledVector(projectile.velocity, delta);
       projectile.mesh.rotation.x += delta * 5;
       projectile.mesh.rotation.y += delta * 7;
@@ -396,24 +416,40 @@ export class GameEngine {
         continue;
       }
 
-      let collided = false;
+      if (this.collisionSystem.segmentHitsAnyObstacle(
+        this.projectilePrevious.x,
+        this.projectilePrevious.z,
+        projectile.mesh.position.x,
+        projectile.mesh.position.z,
+        0.17,
+      )) {
+        projectile.active = false;
+        projectile.mesh.visible = false;
+        continue;
+      }
+
       for (let index = this.enemies.length - 1; index >= 0; index -= 1) {
         const enemy = this.enemies[index];
         if (!enemy) continue;
-        const dx = projectile.mesh.position.x - enemy.group.position.x;
-        const dz = projectile.mesh.position.z - enemy.group.position.z;
-        if (dx * dx + dz * dz < 1.12) {
-          enemy.health -= projectile.damage;
-          this.spawnBurst(enemy.group.position, 8);
-          projectile.active = false;
-          projectile.mesh.visible = false;
-          collided = true;
-          this.playTone(300, 0.055, 'sine');
-          if (enemy.health <= 0) this.defeatEnemy(index);
-          break;
-        }
+        const hit = this.collisionSystem.segmentIntersectsCircle(
+          this.projectilePrevious.x,
+          this.projectilePrevious.z,
+          projectile.mesh.position.x,
+          projectile.mesh.position.z,
+          enemy.group.position.x,
+          enemy.group.position.z,
+          ENEMY_COLLIDER_RADIUS + 0.17,
+        );
+        if (!hit) continue;
+
+        enemy.health -= projectile.damage;
+        this.spawnBurst(enemy.group.position, 8);
+        projectile.active = false;
+        projectile.mesh.visible = false;
+        this.playTone(300, 0.055, 'sine');
+        if (enemy.health <= 0) this.defeatEnemy(index);
+        break;
       }
-      if (collided) continue;
     }
   }
 
@@ -465,6 +501,11 @@ export class GameEngine {
     for (let index = 0; index < count; index += 1) {
       const angle = (Math.PI * 2 * index) / count + Math.random() * 0.32;
       const radius = 11.5 + Math.random() * 3.2;
+      const desiredX = Math.cos(angle) * radius;
+      const desiredZ = Math.sin(angle) * radius;
+      if (!this.movementSystem.findSafePosition(
+        desiredX, desiredZ, ENEMY_COLLIDER_RADIUS, this.spawnResult,
+      )) continue;
       const group = new THREE.Group();
       const core = new THREE.Mesh(this.enemyGeometry, this.wave % 2 === 0 ? this.enemyMaterialB : this.enemyMaterialA);
       core.scale.set(1, 1.18, 1);
@@ -479,7 +520,7 @@ export class GameEngine {
       warning.visible = false;
       group.add(warning);
 
-      group.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+      group.position.set(this.spawnResult.x, 0, this.spawnResult.z);
       this.scene.add(group);
       this.enemies.push({
         group,
@@ -526,7 +567,7 @@ export class GameEngine {
     this.playTone(110, 0.2, 'triangle');
     if (this.health <= 0) {
       this.transitionPhase('game-over');
-      this.keys.clear();
+      this.input.clear();
       this.onSignal({ type: 'toast', text: 'Свет мага угас. Разлом остался открытым.', tone: 'danger' });
     }
     this.emitSnapshot(true);
@@ -679,11 +720,7 @@ export class GameEngine {
     const capMaterial = this.makeStandard({ color: 0x32435c, roughness: 0.45, metalness: 0.62 });
     const columnGlow = this.makeBasic({ color: 0x4acfe2, transparent: true, opacity: 0.52 });
 
-    for (let index = 0; index < 8; index += 1) {
-      const angle = (Math.PI * 2 * index) / 8 + Math.PI / 8;
-      const radius = 17.8;
-      const x = Math.cos(angle) * radius;
-      const z = Math.sin(angle) * radius;
+    for (const obstacle of PILLAR_OBSTACLES) {
       const pillar = new THREE.Group();
       const body = new THREE.Mesh(pillarGeometry, pillarMaterial);
       body.position.y = 1.55;
@@ -695,8 +732,32 @@ export class GameEngine {
       band.scale.setScalar(0.53);
       band.position.y = 2.48;
       pillar.add(body, cap, foot, band);
-      pillar.position.set(x, 0, z);
+      pillar.position.set(obstacle.x, 0, obstacle.z);
       this.scene.add(pillar);
+    }
+
+    // Ancient rubble uses the same obstacle coordinates as the physics system.
+    const ruinGeometry = this.trackGeometry(new THREE.DodecahedronGeometry(0.88, 0));
+    const ruinMaterial = this.makeStandard({
+      color: 0x263246,
+      roughness: 0.88,
+      metalness: 0.16,
+      emissive: 0x101b2d,
+      emissiveIntensity: 0.42,
+    });
+    const ruinAccent = this.makeBasic({ color: 0x4abacb, transparent: true, opacity: 0.42 });
+    for (const obstacle of RUIN_OBSTACLES) {
+      const ruin = new THREE.Group();
+      const mass = new THREE.Mesh(ruinGeometry, ruinMaterial);
+      mass.scale.set(1.05, 0.78, 0.9);
+      mass.position.y = 0.42;
+      mass.rotation.set(0.16, obstacle.x * 0.03 + obstacle.z * 0.02, 0.22);
+      const shard = new THREE.Mesh(this.relicGeometry, ruinAccent);
+      shard.scale.set(0.48, 0.82, 0.48);
+      shard.position.set(0.34, 1.02, -0.18);
+      ruin.add(mass, shard);
+      ruin.position.set(obstacle.x, 0, obstacle.z);
+      this.scene.add(ruin);
     }
 
     for (let index = 0; index < 14; index += 1) {
@@ -854,25 +915,20 @@ export class GameEngine {
       this.togglePause();
       return;
     }
-    if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
-      if (!event.repeat) this.dashRequested = true;
-      return;
-    }
     if (event.code === 'Space') {
       event.preventDefault();
       if (!event.repeat) this.cast();
       return;
     }
-    this.keys.add(event.code);
+    this.input.keyDown(event.code, event.repeat);
   };
 
   private readonly handleKeyUp = (event: KeyboardEvent): void => {
-    this.keys.delete(event.code);
+    this.input.keyUp(event.code);
   };
 
   private readonly handleBlur = (): void => {
-    this.keys.clear();
-    this.dashRequested = false;
+    this.input.clear();
   };
 
   private emitSnapshot(force = false): void {
