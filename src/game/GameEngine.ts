@@ -317,6 +317,65 @@ export class GameEngine {
     this.playTone(440, 0.18, 'triangle');
   }
 
+  private openUpgradePhase(): void {
+    if (this.phase !== 'playing') return;
+    this.input.clear();
+    this.transitionPhase('upgrade');
+    this.onSignal({
+      type: 'toast',
+      text: 'Новый уровень! Выбери одно усиление.',
+      tone: 'success',
+    });
+    this.emitSnapshot(true);
+  }
+
+  chooseUpgrade(upgradeId: UpgradeId): void {
+    if (this.phase !== 'upgrade') return;
+    const chosen = this.progression.choose(upgradeId);
+    if (!chosen) return;
+
+    switch (chosen.id) {
+      case 'vitality':
+        this.maxHealth += 25;
+        this.health = Math.min(this.maxHealth, this.health + 25);
+        break;
+      case 'aether-reservoir':
+        this.maxMana += 20;
+        this.mana = Math.min(this.maxMana, this.mana + 20);
+        break;
+      case 'flow':
+        this.manaRegeneration += 1.5;
+        break;
+      case 'spell-power':
+        this.boltDamageBonus += 8;
+        break;
+      case 'nova-core':
+        this.novaDamageBonus += 10;
+        this.novaRadiusBonus += 0.45;
+        break;
+      case 'swift-casting':
+        this.cooldownMultiplier = Math.max(0.72, this.cooldownMultiplier - 0.07);
+        break;
+      case 'fleetfoot':
+        this.movementSpeed += 0.45;
+        break;
+      case 'arcane-bounty':
+        break;
+    }
+
+    this.onSignal({
+      type: 'toast',
+      text: 'Усиление получено: ' + chosen.name,
+      tone: 'success',
+    });
+    if (this.progression.pendingLevelUps === 0) {
+      this.input.clear();
+      this.transitionPhase('playing');
+    }
+    this.emitSnapshot(true);
+    this.playTone(680, 0.16, 'triangle');
+  }
+
   setSoundEnabled(enabled: boolean): void {
     this.soundEnabled = enabled;
   }
@@ -1134,6 +1193,7 @@ export class GameEngine {
       if (!event.repeat) this.castNova();
       return;
     }
+    if (this.phase !== 'playing') return;
     this.input.keyDown(event.code, event.repeat);
   };
 
