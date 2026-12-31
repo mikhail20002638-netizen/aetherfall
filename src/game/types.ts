@@ -14,7 +14,7 @@ export interface GameSnapshot {
   level: number;
   experience: number;
   experienceToNext: number;
-  upgradeChoices: UpgradeChoice[];
+  upgradeChoices: readonly UpgradeChoice[];
   phase: GamePhase;
   health: number;
   maxHealth: number;
