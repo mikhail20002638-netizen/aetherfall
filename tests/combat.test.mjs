@@ -207,7 +207,7 @@ test('ChronoHistory rejects short history, non-monotonic samples and corrupt out
   const out = { time: 0, x: 0, z: 0, health: 0 };
   history.record(0, 0, 0, 100);
   history.record(0.1, 1, 0, 100);
-  assert.equal(history.read(3, 3.1, out), false);
+  assert.equal(history.read(3, 3.2, out), false);
   assert.equal(history.record(0.05, 0, 0, 100), false);
   assert.equal(history.record(0.2, Number.NaN, 0, 100), false);
   assert.equal(history.read(0, 1, out), false);

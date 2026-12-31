@@ -35,6 +35,7 @@ export class ChronoHistory {
       const index = (newestIndex - offset + this.capacity) % this.capacity;
       const sample = this.samples[index];
       if (sample.time <= targetTime) {
+        if (targetTime - sample.time > this.sampleInterval * 2) return false;
         out.time = sample.time;
         out.x = sample.x;
         out.z = sample.z;
