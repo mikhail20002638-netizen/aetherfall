@@ -3,6 +3,8 @@ import type { GamePhase, SignalListener, SnapshotListener } from './types';
 import { GameLoop } from './runtime/GameLoop.js';
 import { PauseManager } from './runtime/PauseManager.js';
 import { GameStateMachine } from './runtime/GameStateMachine.js';
+import { AnimationController } from './animation/AnimationController.js';
+import type { WizardRig } from './animation/AnimationController.js';
 import { InputSystem } from './systems/InputSystem.js';
 import { CollisionSystem } from './systems/CollisionSystem.js';
 import { MovementSystem } from './systems/MovementSystem.js';
@@ -78,6 +80,7 @@ export class GameEngine {
   private readonly pauseManager: PauseManager;
   private readonly stateMachine = new GameStateMachine('menu');
   private readonly player: THREE.Group;
+  private readonly animationController: AnimationController;
   private readonly enemyMaterialA: THREE.MeshStandardMaterial;
   private readonly enemyMaterialB: THREE.MeshStandardMaterial;
   private readonly enemyGlowMaterial: THREE.MeshBasicMaterial;
@@ -172,7 +175,9 @@ export class GameEngine {
     });
 
     this.createWorld();
-    this.player = this.createPlayer();
+    const wizardRig = this.createPlayer();
+    this.player = wizardRig.root;
+    this.animationController = new AnimationController(wizardRig);
     this.scene.add(this.player);
     this.playerCore = this.player.getObjectByName('player-core') as THREE.Mesh;
     this.createPools();
@@ -236,6 +241,7 @@ export class GameEngine {
     }
     this.player.position.set(0, 0, 0);
     this.player.rotation.set(0, 0, 0);
+    this.animationController.reset();
     this.health = this.maxHealth;
     this.mana = this.maxMana;
     this.score = 0;
@@ -292,6 +298,7 @@ export class GameEngine {
     this.mana = Math.min(this.maxMana, this.mana + delta * 9.5);
 
     this.updatePlayer(delta);
+    this.animationController.update(delta, this.gameTime);
     this.updateEnemies(delta);
     this.updateProjectiles(delta);
     this.updateParticles(delta);
@@ -303,6 +310,7 @@ export class GameEngine {
 
   private updatePlayer(delta: number): void {
     this.input.readMovement(this.moveDirection);
+    this.animationController.setLocomotion(this.moveDirection.lengthSq() > 0.001);
 
     if (this.input.consumeDashRequest() && this.dashCooldown <= 0) {
       this.dashDirection.copy(this.moveDirection);
@@ -314,6 +322,7 @@ export class GameEngine {
       this.dashTime = 0.19;
       this.dashCooldown = 1.05;
       this.invulnerability = 0.33;
+      this.animationController.trigger('dash');
       this.spawnBurst(this.player.position, 10);
       this.playTone(680, 0.11, 'triangle');
     }
@@ -563,9 +572,11 @@ export class GameEngine {
     if (this.invulnerability > 0 || this.phase !== 'playing') return;
     this.health = Math.max(0, this.health - amount);
     this.invulnerability = 0.38;
+    this.animationController.trigger('hurt');
     this.onSignal({ type: 'toast', text: 'Эхо разлома коснулось тебя: −' + amount, tone: 'danger' });
     this.playTone(110, 0.2, 'triangle');
     if (this.health <= 0) {
+      this.animationController.trigger('death');
       this.transitionPhase('game-over');
       this.input.clear();
       this.onSignal({ type: 'toast', text: 'Свет мага угас. Разлом остался открытым.', tone: 'danger' });
@@ -594,6 +605,7 @@ export class GameEngine {
     projectile.mesh.scale.setScalar(1);
     this.mana -= 18;
     this.castCooldown = 0.31;
+    this.animationController.trigger('cast');
     this.playTone(580, 0.11, 'sine');
     this.emitSnapshot();
   }
@@ -802,14 +814,25 @@ export class GameEngine {
     this.scene.add(stars);
   }
 
-  private createPlayer(): THREE.Group {
-    const group = new THREE.Group();
+  private createPlayer(): WizardRig {
+    const root = new THREE.Group();
+    const torso = new THREE.Group();
+    const headPivot = new THREE.Group();
+    const leftArm = new THREE.Group();
+    const rightArm = new THREE.Group();
+    const staffPivot = new THREE.Group();
+
     const robeGeometry = this.trackGeometry(new THREE.ConeGeometry(0.62, 1.55, 9));
-    const robe = new THREE.Mesh(
-      robeGeometry,
-      this.makeStandard({ color: 0x17223b, roughness: 0.62, metalness: 0.18, emissive: 0x10182e, emissiveIntensity: 0.5 }),
-    );
+    const robeMaterial = this.makeStandard({
+      color: 0x17223b,
+      roughness: 0.62,
+      metalness: 0.18,
+      emissive: 0x10182e,
+      emissiveIntensity: 0.5,
+    });
+    const robe = new THREE.Mesh(robeGeometry, robeMaterial);
     robe.position.y = 0.82;
+
     const mantleGeometry = this.trackGeometry(new THREE.SphereGeometry(0.47, 12, 10));
     const mantle = new THREE.Mesh(
       mantleGeometry,
@@ -818,41 +841,6 @@ export class GameEngine {
     mantle.scale.set(1, 0.62, 0.92);
     mantle.position.y = 1.42;
 
-    const headGeometry = this.trackGeometry(new THREE.SphereGeometry(0.28, 12, 10));
-    const head = new THREE.Mesh(
-      headGeometry,
-      this.makeStandard({ color: 0x9a8b9b, roughness: 0.75, metalness: 0.05 }),
-    );
-    head.position.y = 1.76;
-
-    const hatGeometry = this.trackGeometry(new THREE.ConeGeometry(0.39, 0.78, 9));
-    const hat = new THREE.Mesh(
-      hatGeometry,
-      this.makeStandard({ color: 0x101a2d, roughness: 0.52, metalness: 0.24, emissive: 0x18254b, emissiveIntensity: 0.42 }),
-    );
-    hat.position.y = 2.23;
-    hat.rotation.z = -0.12;
-
-    const brimGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.48, 0.48, 0.065, 12));
-    const brim = new THREE.Mesh(
-      brimGeometry,
-      this.makeStandard({ color: 0x34425f, roughness: 0.4, metalness: 0.35 }),
-    );
-    brim.position.y = 1.93;
-
-    const staffGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.045, 0.065, 2.05, 7));
-    const staff = new THREE.Mesh(
-      staffGeometry,
-      this.makeStandard({ color: 0x65513f, roughness: 0.72, metalness: 0.12 }),
-    );
-    staff.position.set(0.68, 0.99, -0.03);
-    staff.rotation.z = -0.13;
-
-    const staffCrystal = new THREE.Mesh(this.relicGeometry, this.playerCoreMaterial);
-    staffCrystal.scale.setScalar(0.34);
-    staffCrystal.position.set(0.8, 2.05, -0.03);
-    staffCrystal.name = 'player-core';
-
     const beltGeometry = this.trackGeometry(new THREE.TorusGeometry(0.39, 0.035, 7, 24));
     const belt = new THREE.Mesh(
       beltGeometry,
@@ -860,10 +848,72 @@ export class GameEngine {
     );
     belt.rotation.x = Math.PI / 2;
     belt.position.y = 0.58;
+    torso.add(robe, mantle, belt);
 
-    group.add(robe, mantle, head, hat, brim, staff, staffCrystal, belt);
-    group.scale.setScalar(0.95);
-    return group;
+    const headGeometry = this.trackGeometry(new THREE.SphereGeometry(0.28, 12, 10));
+    const headMaterial = this.makeStandard({ color: 0x9a8b9b, roughness: 0.75, metalness: 0.05 });
+    const head = new THREE.Mesh(headGeometry, headMaterial);
+    const hatGeometry = this.trackGeometry(new THREE.ConeGeometry(0.39, 0.78, 9));
+    const hat = new THREE.Mesh(
+      hatGeometry,
+      this.makeStandard({
+        color: 0x101a2d,
+        roughness: 0.52,
+        metalness: 0.24,
+        emissive: 0x18254b,
+        emissiveIntensity: 0.42,
+      }),
+    );
+    hat.position.y = 0.47;
+    hat.rotation.z = -0.12;
+
+    const brimGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.48, 0.48, 0.065, 12));
+    const brim = new THREE.Mesh(
+      brimGeometry,
+      this.makeStandard({ color: 0x34425f, roughness: 0.4, metalness: 0.35 }),
+    );
+    brim.position.y = 0.17;
+    headPivot.position.set(0, 1.76, 0);
+    headPivot.add(head, hat, brim);
+
+    const armGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.13, 0.17, 0.72, 8));
+    const handGeometry = this.trackGeometry(new THREE.SphereGeometry(0.13, 10, 8));
+    const makeArm = (pivot: THREE.Group): void => {
+      const sleeve = new THREE.Mesh(armGeometry, robeMaterial);
+      sleeve.position.y = -0.22;
+      const hand = new THREE.Mesh(handGeometry, headMaterial);
+      hand.position.y = -0.58;
+      pivot.add(sleeve, hand);
+    };
+    leftArm.position.set(-0.42, 1.35, 0.02);
+    rightArm.position.set(0.42, 1.35, 0.02);
+    makeArm(leftArm);
+    makeArm(rightArm);
+
+    const staffGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.045, 0.065, 2.05, 7));
+    const staffShaft = new THREE.Mesh(
+      staffGeometry,
+      this.makeStandard({ color: 0x65513f, roughness: 0.72, metalness: 0.12 }),
+    );
+    staffShaft.rotation.z = -0.13;
+    const staffCrystal = new THREE.Mesh(this.relicGeometry, this.playerCoreMaterial);
+    staffCrystal.scale.setScalar(0.34);
+    staffCrystal.position.set(0.12, 1.06, 0);
+    staffCrystal.name = 'player-core';
+    staffPivot.position.set(0.26, -0.36, -0.05);
+    staffPivot.add(staffShaft, staffCrystal);
+    rightArm.add(staffPivot);
+
+    root.add(torso, headPivot, leftArm, rightArm);
+    root.scale.setScalar(0.95);
+    return {
+      root,
+      torso,
+      head: headPivot,
+      leftArm,
+      rightArm,
+      staff: staffPivot,
+    };
   }
 
   private makeStandard(parameters: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
