@@ -8,6 +8,9 @@ export interface EnemyAIState {
   attackCooldown: number;
   attackTargetX: number;
   attackTargetZ: number;
+  attackRadius: number;
+  attackDamage: number;
+  attackNumber: number;
   hasAttackTarget: boolean;
   strikeResolved: boolean;
 }
