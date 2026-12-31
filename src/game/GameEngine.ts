@@ -84,6 +84,10 @@ export class GameEngine {
   private readonly projectiles: Projectile[] = [];
   private readonly particles: Particle[] = [];
   private readonly relics: Relic[] = [];
+  private gateOuterRing: THREE.Mesh | null = null;
+  private gateInnerRing: THREE.Mesh | null = null;
+  private gateOrbitRing: THREE.Mesh | null = null;
+  private gateCore: THREE.Mesh | null = null;
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
   private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -501,7 +505,7 @@ export class GameEngine {
     this.updateProjectiles(delta);
     this.updateNova(delta);
     this.updateParticles(delta);
-    this.updateRelics();
+    this.updateRelics(delta);
     this.updateCamera(delta);
     this.updateWaveTimer(delta);
     this.animationController.update(delta, this.gameTime);
@@ -692,11 +696,20 @@ export class GameEngine {
     }
   }
 
-  private updateRelics(): void {
+  private updateRelics(delta: number): void {
     for (const relic of this.relics) {
-      relic.group.rotation.y += 0.006;
-      relic.group.rotation.z += 0.0025;
+      relic.group.rotation.y += delta * 0.38;
+      relic.group.rotation.z += delta * 0.15;
       relic.group.position.y = relic.height + Math.sin(this.gameTime * 1.1 + relic.phase) * 0.18;
+    }
+
+    if (this.gateOuterRing) this.gateOuterRing.rotation.z += delta * 0.025;
+    if (this.gateInnerRing) this.gateInnerRing.rotation.z -= delta * 0.11;
+    if (this.gateOrbitRing) this.gateOrbitRing.rotation.z += delta * 0.17;
+    if (this.gateCore) {
+      this.gateCore.rotation.x += delta * 0.42;
+      this.gateCore.rotation.y += delta * 0.68;
+      this.gateCore.position.y = 4.58 + Math.sin(this.gameTime * 1.35) * 0.22;
     }
   }
 
@@ -1131,6 +1144,171 @@ export class GameEngine {
     this.materials.add(starMaterial);
     const stars = new THREE.Points(starGeometry, starMaterial);
     this.scene.add(stars);
+
+    this.createAetherGate();
+    this.createArenaSigils();
+  }
+
+  private createAetherGate(): void {
+    const gate = new THREE.Group();
+    gate.name = 'aether-gate';
+    gate.position.set(0, 0, -18.15);
+    this.scene.add(gate);
+
+    const aperture = new THREE.Mesh(
+      this.trackGeometry(new THREE.CircleGeometry(3.82, 96)),
+      this.makeBasic({
+        color: 0x10294b,
+        transparent: true,
+        opacity: 0.48,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    aperture.position.set(0, 4.58, -0.12);
+    gate.add(aperture);
+
+    this.gateOuterRing = new THREE.Mesh(
+      this.trackGeometry(new THREE.TorusGeometry(4.58, 0.19, 14, 128)),
+      this.makeBasic({ color: 0x62e8f0, transparent: true, opacity: 0.96 }),
+    );
+    this.gateOuterRing.position.set(0, 4.58, 0);
+    this.gateOuterRing.name = 'aether-gate-outer-ring';
+    gate.add(this.gateOuterRing);
+
+    this.gateInnerRing = new THREE.Mesh(
+      this.trackGeometry(new THREE.TorusGeometry(3.86, 0.055, 10, 128)),
+      this.makeBasic({ color: 0x9a83ff, transparent: true, opacity: 0.9 }),
+    );
+    this.gateInnerRing.position.set(0, 4.58, 0.045);
+    this.gateInnerRing.name = 'aether-gate-inner-ring';
+    gate.add(this.gateInnerRing);
+
+    this.gateOrbitRing = new THREE.Mesh(
+      this.trackGeometry(new THREE.TorusGeometry(4.18, 0.035, 8, 112)),
+      this.makeBasic({ color: 0x438ebc, transparent: true, opacity: 0.72 }),
+    );
+    this.gateOrbitRing.position.set(0, 4.58, 0.085);
+    this.gateOrbitRing.rotation.z = 0.34;
+    this.gateOrbitRing.name = 'aether-gate-orbit';
+    gate.add(this.gateOrbitRing);
+
+    const pillarGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.34, 0.5, 4.45, 8));
+    const pillarMaterial = this.makeStandard({
+      color: 0x1b2c45,
+      roughness: 0.38,
+      metalness: 0.55,
+      emissive: 0x10243f,
+      emissiveIntensity: 0.8,
+    });
+    const baseGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.66, 0.78, 0.34, 8));
+    const baseMaterial = this.makeStandard({
+      color: 0x344c68,
+      roughness: 0.42,
+      metalness: 0.62,
+      emissive: 0x15344a,
+      emissiveIntensity: 0.45,
+    });
+    const bandGeometry = this.trackGeometry(new THREE.TorusGeometry(0.48, 0.045, 8, 32));
+    const bandMaterial = this.makeBasic({ color: 0x73eaf1, transparent: true, opacity: 0.82 });
+
+    for (const x of [-4.56, 4.56]) {
+      const column = new THREE.Group();
+      const body = new THREE.Mesh(pillarGeometry, pillarMaterial);
+      body.position.y = 2.22;
+      const base = new THREE.Mesh(baseGeometry, baseMaterial);
+      base.position.y = 0.18;
+      const band = new THREE.Mesh(bandGeometry, bandMaterial);
+      band.rotation.x = Math.PI / 2;
+      band.position.y = 3.65;
+      column.add(body, base, band);
+      column.position.set(x, 0, 0.08);
+      gate.add(column);
+    }
+
+    const crystalHalo = new THREE.Mesh(
+      this.trackGeometry(new THREE.TorusGeometry(0.92, 0.045, 8, 64)),
+      this.makeBasic({ color: 0x8debf1, transparent: true, opacity: 0.82 }),
+    );
+    crystalHalo.position.set(0, 4.58, 0.22);
+    crystalHalo.rotation.x = Math.PI / 2;
+    gate.add(crystalHalo);
+
+    this.gateCore = new THREE.Mesh(this.relicGeometry, this.playerCoreMaterial);
+    this.gateCore.scale.setScalar(0.9);
+    this.gateCore.position.set(0, 4.58, 0.34);
+    this.gateCore.name = 'aether-gate-core';
+    gate.add(this.gateCore);
+
+    for (let index = 0; index < 8; index += 1) {
+      const angle = (Math.PI * 2 * index) / 8;
+      const shard = new THREE.Group();
+      const crystal = new THREE.Mesh(
+        this.relicGeometry,
+        index % 2 === 0 ? this.playerCoreMaterial : this.enemyMaterialB,
+      );
+      crystal.scale.set(0.22, 0.42, 0.22);
+      shard.add(crystal);
+      shard.position.set(
+        Math.cos(angle) * 4.58,
+        4.58 + Math.sin(angle) * 4.58,
+        0.08,
+      );
+      gate.add(shard);
+      this.relics.push({
+        group: shard,
+        phase: index * 0.71,
+        height: shard.position.y,
+      });
+    }
+
+    const gateLight = new THREE.PointLight(0x43d9f0, 22, 24, 2);
+    gateLight.position.set(0, 4.5, -15.9);
+    this.scene.add(gateLight);
+  }
+
+  private createArenaSigils(): void {
+    for (const [radius, color, opacity] of [
+      [5.45, 0x527ac2, 0.34],
+      [6.1, 0x6a62ba, 0.27],
+      [8.9, 0x317f9c, 0.2],
+    ] as const) {
+      const ring = new THREE.Mesh(
+        this.trackGeometry(new THREE.TorusGeometry(radius, 0.018, 6, 144)),
+        this.makeBasic({ color, transparent: true, opacity }),
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = -0.055;
+      this.scene.add(ring);
+    }
+
+    const marks: number[] = [];
+    for (let index = 0; index < 48; index += 1) {
+      const angle = (Math.PI * 2 * index) / 48;
+      const inner = index % 3 === 0 ? 5.62 : 5.78;
+      const outer = index % 3 === 0 ? 6.02 : 5.94;
+      marks.push(
+        Math.cos(angle) * inner, Math.sin(angle) * inner, 0,
+        Math.cos(angle) * outer, Math.sin(angle) * outer, 0,
+      );
+    }
+    for (let index = 0; index < 12; index += 1) {
+      const angle = (Math.PI * 2 * index) / 12;
+      marks.push(
+        Math.cos(angle) * 6.35, Math.sin(angle) * 6.35, 0,
+        Math.cos(angle) * 7.15, Math.sin(angle) * 7.15, 0,
+      );
+    }
+    const geometry = this.trackGeometry(new THREE.BufferGeometry());
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(marks, 3));
+    const sigil = new THREE.LineSegments(
+      geometry,
+      this.makeBasic({ color: 0x70b9d1, transparent: true, opacity: 0.33 }),
+    );
+    sigil.rotation.x = -Math.PI / 2;
+    sigil.position.y = -0.045;
+    sigil.name = 'arena-floor-sigils';
+    this.scene.add(sigil);
   }
 
   private createPlayer(): WizardRig {
