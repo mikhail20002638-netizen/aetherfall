@@ -95,7 +95,7 @@ test('PauseManager only publishes actual state changes', () => {
   assert.deepEqual(changes, [false]);
 });
 
-test('GameStateMachine permits only supported run transitions', () => {
+test('GameStateMachine permits only supported run transitions and returns after a finished run', () => {
   const state = new GameStateMachine();
   assert.equal(state.transition('playing'), 'playing');
   assert.equal(state.transition('paused'), 'paused');
@@ -104,6 +104,8 @@ test('GameStateMachine permits only supported run transitions', () => {
   assert.equal(state.transition('playing'), 'playing');
   assert.equal(state.transition('game-over'), 'game-over');
   assert.throws(() => state.transition('paused'), /Invalid game phase transition/);
+  assert.equal(state.transition('menu'), 'menu');
+  assert.equal(state.transition('playing'), 'playing');
 });
 
 

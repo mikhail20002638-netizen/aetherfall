@@ -100,6 +100,10 @@ function App() {
 
   const startGame = () => engineRef.current?.start();
   const restartGame = () => engineRef.current?.restart();
+  const returnToMenu = () => {
+    engineRef.current?.returnToMenu();
+    setMenuPanel(null);
+  };
   const togglePause = () => engineRef.current?.togglePause();
   const chooseUpgrade = (id: UpgradeId) => engineRef.current?.chooseUpgrade(id);
   const purchaseMetaUpgrade = (id: MetaUpgradeId) => engineRef.current?.purchaseMetaUpgrade(id);
@@ -418,6 +422,7 @@ function App() {
                   <span>{ru.restart}</span>
                   <ChevronRight className="button-arrow" size={17} />
                 </button>
+                <button className="text-button" onClick={returnToMenu}>Вернуться в главное меню</button>
               </div>
             </section>
           )}
