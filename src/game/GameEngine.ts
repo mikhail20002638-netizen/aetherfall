@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { AudioManager } from './audio/AudioManager.js';
 import type { GamePhase, SignalListener, SnapshotListener } from './types';
 import { GameLoop } from './runtime/GameLoop.js';
 import { PauseManager } from './runtime/PauseManager.js';
@@ -18,7 +22,7 @@ import { UPGRADE_CATALOG } from './progression/UpgradeCatalog.js';
 import type { UpgradeId } from './progression/UpgradeCatalog.js';
 import { RunProgressionSystem } from './progression/RunProgressionSystem.js';
 import { MetaProgressionStore } from './progression/MetaProgressionStore.js';
-import type { MetaUpgradeId } from './types';
+import type { MetaUpgradeId, QualityLevel } from './types';
 import {
   ARENA_OBSTACLES,
   ARENA_RADIUS,
@@ -124,6 +128,10 @@ export class GameEngine {
   private cooldownMultiplier = 1;
   private readonly progression = new RunProgressionSystem(UPGRADE_CATALOG);
   private readonly metaProgression = new MetaProgressionStore();
+  private readonly audioManager = new AudioManager();
+  private quality: QualityLevel = 'medium';
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
   private score = 0;
   private bestScore = 0;
   private runKills = 0;
@@ -140,8 +148,6 @@ export class GameEngine {
   private lastSnapshotAt = 0;
   private lastSnapshotPhase: GamePhase = 'menu';
   private disposed = false;
-  private soundEnabled = true;
-  private audioContext: AudioContext | null = null;
 
   constructor(
     private readonly host: HTMLElement,
@@ -150,8 +156,10 @@ export class GameEngine {
   ) {
     this.onSnapshot = onSnapshot;
     this.onSignal = onSignal;
-    this.bestScore = this.readBestScore();
-    this.soundEnabled = this.metaProgression.getSnapshot().settings.soundEnabled;
+    const savedProfile = this.metaProgression.getSnapshot();
+    this.bestScore = savedProfile.bestScore;
+    this.quality = savedProfile.settings.quality;
+    this.audioManager.setEnabled(savedProfile.settings.soundEnabled);
     this.applyMetaBonuses();
 
     this.renderer = new THREE.WebGLRenderer({
@@ -159,7 +167,7 @@ export class GameEngine {
       alpha: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    this.renderer.setPixelRatio(this.pixelRatioForQuality());
     this.renderer.setSize(host.clientWidth || window.innerWidth, host.clientHeight || window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -227,6 +235,7 @@ export class GameEngine {
     this.camera.position.set(0, 25, 27);
     this.camera.lookAt(0, 0, 0);
     this.resize();
+    this.configurePostProcessing();
     window.addEventListener('resize', this.resize);
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
@@ -243,7 +252,7 @@ export class GameEngine {
           this.animationController.update(delta, this.gameTime);
         }
       },
-      () => this.renderer.render(this.scene, this.camera),
+      () => this.renderFrame(),
     );
     this.gameLoop.setPaused(true);
     this.pauseManager = new PauseManager((paused) => this.gameLoop.setPaused(paused), true);
@@ -402,8 +411,20 @@ export class GameEngine {
   }
 
   setSoundEnabled(enabled: boolean): void {
-    this.soundEnabled = enabled;
+    this.audioManager.setEnabled(enabled);
     this.metaProgression.setSoundEnabled(enabled);
+    this.emitSnapshot(true);
+  }
+
+  setQuality(quality: QualityLevel): void {
+    if (quality !== 'low' && quality !== 'medium' && quality !== 'high') return;
+    if (this.quality === quality) return;
+    this.quality = quality;
+    this.metaProgression.setQuality(quality);
+    this.renderer.setPixelRatio(this.pixelRatioForQuality());
+    this.resize();
+    this.configurePostProcessing();
+    this.emitSnapshot(true);
   }
 
   dispose(): void {
@@ -416,6 +437,8 @@ export class GameEngine {
     window.removeEventListener('blur', this.handleBlur);
     this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
+    this.disposePostProcessing();
+    this.audioManager.dispose();
     this.scene.clear();
     for (const geometry of this.geometries) geometry.dispose();
     for (const material of this.materials) material.dispose();
@@ -424,7 +447,6 @@ export class GameEngine {
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
-    if (this.audioContext) void this.audioContext.close();
     this.input.clear();
   }
 
@@ -871,6 +893,8 @@ export class GameEngine {
   }
 
   private spawnBurst(position: THREE.Vector3, amount: number): void {
+    const qualityScale = this.quality === 'low' ? 0.45 : this.quality === 'medium' ? 0.75 : 1;
+    const targetAmount = Math.max(1, Math.floor(amount * qualityScale));
     let created = 0;
     for (const particle of this.particles) {
       if (particle.active) continue;
@@ -890,7 +914,7 @@ export class GameEngine {
       );
       particle.mesh.scale.setScalar(0.85);
       created += 1;
-      if (created >= amount) break;
+      if (created >= targetAmount) break;
     }
   }
 
@@ -1193,6 +1217,46 @@ export class GameEngine {
     return geometry;
   }
 
+  private pixelRatioForQuality(): number {
+    const cap = this.quality === 'low' ? 1 : this.quality === 'medium' ? 1.5 : 1.75;
+    return Math.min(window.devicePixelRatio || 1, cap);
+  }
+
+  private configurePostProcessing(): void {
+    this.disposePostProcessing();
+    if (this.quality !== 'high') return;
+
+    try {
+      const width = Math.max(1, this.host.clientWidth || window.innerWidth);
+      const height = Math.max(1, this.host.clientHeight || window.innerHeight);
+      const composer = new EffectComposer(this.renderer);
+      composer.addPass(new RenderPass(this.scene, this.camera));
+      const bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.5, 0.42, 0.82);
+      composer.addPass(bloom);
+      composer.setSize(width, height);
+      this.composer = composer;
+      this.bloomPass = bloom;
+    } catch {
+      this.disposePostProcessing();
+      this.quality = 'medium';
+      this.metaProgression.setQuality('medium');
+      this.renderer.setPixelRatio(this.pixelRatioForQuality());
+      this.resize();
+    }
+  }
+
+  private disposePostProcessing(): void {
+    this.bloomPass?.dispose();
+    this.composer?.dispose();
+    this.bloomPass = null;
+    this.composer = null;
+  }
+
+  private renderFrame(): void {
+    if (this.composer) this.composer.render();
+    else this.renderer.render(this.scene, this.camera);
+  }
+
   private readonly resize = (): void => {
     if (this.disposed) return;
     const width = Math.max(1, this.host.clientWidth || window.innerWidth);
@@ -1200,7 +1264,8 @@ export class GameEngine {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    this.renderer.setPixelRatio(this.pixelRatioForQuality());
+    this.composer?.setSize(width, height);
   };
 
   private readonly handlePointerMove = (event: PointerEvent): void => {
@@ -1286,25 +1351,5 @@ export class GameEngine {
   }
 
   private playTone(frequency: number, duration: number, wave: OscillatorType): void {
-    if (!this.soundEnabled) return;
-    try {
-      const context = this.audioContext ?? new AudioContext();
-      this.audioContext = context;
-      if (context.state === 'suspended') void context.resume();
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      oscillator.type = wave;
-      oscillator.frequency.setValueAtTime(frequency, context.currentTime);
-      oscillator.frequency.exponentialRampToValueAtTime(Math.max(45, frequency * 0.58), context.currentTime + duration);
-      gain.gain.setValueAtTime(0.0001, context.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.075, context.currentTime + 0.018);
-      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + duration);
-      oscillator.connect(gain);
-      gain.connect(context.destination);
-      oscillator.start();
-      oscillator.stop(context.currentTime + duration + 0.02);
-    } catch {
-      this.soundEnabled = false;
-    }
-  }
-}
+    this.audioManager.playTone(frequency, duration, wave);
+  }}
