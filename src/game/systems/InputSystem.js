@@ -42,10 +42,10 @@ export class InputSystem {
   readMovement(out) {
     out.x = 0;
     out.z = 0;
-    if (FORWARD_CODES.some((code) => this.pressedCodes.has(code))) out.z -= 1;
-    if (BACK_CODES.some((code) => this.pressedCodes.has(code))) out.z += 1;
-    if (LEFT_CODES.some((code) => this.pressedCodes.has(code))) out.x -= 1;
-    if (RIGHT_CODES.some((code) => this.pressedCodes.has(code))) out.x += 1;
+    if (this.pressedCodes.has('KeyW') || this.pressedCodes.has('ArrowUp')) out.z -= 1;
+    if (this.pressedCodes.has('KeyS') || this.pressedCodes.has('ArrowDown')) out.z += 1;
+    if (this.pressedCodes.has('KeyA') || this.pressedCodes.has('ArrowLeft')) out.x -= 1;
+    if (this.pressedCodes.has('KeyD') || this.pressedCodes.has('ArrowRight')) out.x += 1;
     const lengthSq = out.x * out.x + out.z * out.z;
     if (lengthSq > 1) {
       const inverseLength = 1 / Math.sqrt(lengthSq);
