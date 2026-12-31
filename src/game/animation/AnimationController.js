@@ -55,6 +55,17 @@ export class AnimationController {
     this.state = 'idle';
     this.stateRemaining = 0;
     this.moving = false;
+    this.rig.torso.position.y = 0;
+    this.rig.torso.rotation.x = 0;
+    this.rig.torso.rotation.z = 0;
+    this.rig.head.rotation.x = 0;
+    this.rig.head.rotation.z = 0;
+    this.rig.leftArm.rotation.x = 0;
+    this.rig.leftArm.rotation.z = -0.08;
+    this.rig.rightArm.rotation.x = 0;
+    this.rig.rightArm.rotation.z = 0.1;
+    this.rig.staff.rotation.x = 0;
+    this.rig.staff.rotation.z = -0.13;
   }
 
   update(deltaSeconds, worldTime) {
