@@ -517,24 +517,24 @@ test('MetaProgressionStore migrates saved version one without losing progress or
 test('MetaProgressionStore awards persistent currency and tracks lifetime run statistics', () => {
   const meta = new MetaProgressionStore(createMemoryStorage());
   const reward = meta.recordRun({ score: 850, kills: 6, wave: 5 });
-  assert.equal(reward, 5);
+  assert.equal(reward, 13);
   const snapshot = meta.getSnapshot();
-  assert.equal(snapshot.sigils, 5);
+  assert.equal(snapshot.sigils, 13);
   assert.equal(snapshot.bestScore, 850);
   assert.equal(snapshot.completedRuns, 1);
   assert.equal(snapshot.totalKills, 6);
   meta.recordRun({ score: 300, kills: 2, wave: 1 });
   assert.equal(meta.getSnapshot().bestScore, 850);
-  assert.equal(meta.getSnapshot().sigils, 6);
+  assert.equal(meta.getSnapshot().sigils, 14);
 });
 
 test('MetaProgressionStore purchases upgrades atomically and enforces currency and rank limits', () => {
   const meta = new MetaProgressionStore(createMemoryStorage());
   assert.equal(meta.purchaseUpgrade('vitality').reason, 'insufficient');
   meta.recordRun({ kills: 20, wave: 1 });
-  assert.equal(meta.getSnapshot().sigils, 10);
+  assert.equal(meta.getSnapshot().sigils, 18);
   assert.deepEqual(meta.purchaseUpgrade('vitality'), { ok: true, reason: 'purchased' });
-  assert.equal(meta.getSnapshot().sigils, 2);
+  assert.equal(meta.getSnapshot().sigils, 10);
   assert.deepEqual(meta.getStartingBonuses(), { maxHealth: 10, maxMana: 0, boltDamage: 0 });
   assert.equal(meta.purchaseUpgrade('not-real').reason, 'unknown');
   assert.equal(meta.purchaseUpgrade('vitality').reason, 'insufficient');
@@ -558,7 +558,7 @@ test('MetaProgressionStore persists settings, purchases, and codex unlocks acros
 
   const reloaded = new MetaProgressionStore(storage);
   const snapshot = reloaded.getSnapshot();
-  assert.equal(snapshot.sigils, 2);
+  assert.equal(snapshot.sigils, 10);
   assert.equal(snapshot.upgrades.find((upgrade) => upgrade.id === 'vitality')?.rank, 1);
   assert.equal(snapshot.codex.find((entry) => entry.id === 'warden')?.discovered, true);
   assert.equal(snapshot.settings.soundEnabled, false);
@@ -573,7 +573,7 @@ test('MetaProgressionStore survives corrupt JSON and unavailable storage without
 
   const unavailable = new MetaProgressionStore(null);
   unavailable.recordRun({ score: 10, kills: 2, wave: 1 });
-  assert.equal(unavailable.getSnapshot().sigils, 1);
+  assert.equal(unavailable.getSnapshot().sigils, 9);
   assert.equal(unavailable.setBestScore(25), true);
 });
 
