@@ -84,6 +84,13 @@ export class WizardBuilder {
       emissive: 0x20cad8,
       emissiveIntensity: 2.2,
     });
+    const focusMaterial = this.standard({
+      color: 0x7ef4ff,
+      roughness: 0.18,
+      metalness: 0.25,
+      emissive: 0x1bbbd0,
+      emissiveIntensity: 2.3,
+    });
     const eyes = this.basic({ color: 0xaafaff, transparent: true, opacity: 0.96 });
 
     const robeProfile = [
@@ -244,7 +251,7 @@ export class WizardBuilder {
       boots.add(boot, toe);
     }
 
-    const focusCrystal = this.mesh(new THREE.OctahedronGeometry(0.3, 2), crystal, 'wizard-floating-focus-crystal');
+    const focusCrystal = this.mesh(new THREE.OctahedronGeometry(0.3, 2), focusMaterial, 'wizard-floating-focus-crystal');
     focusCrystal.scale.set(0.76, 1.24, 0.76);
     const focusHaloA = this.mesh(new THREE.TorusGeometry(0.39, 0.035, 8, 48), gold, 'wizard-focus-halo-a');
     focusHaloA.rotation.x = Math.PI / 2;
