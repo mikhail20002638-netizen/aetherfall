@@ -15,11 +15,13 @@ function defaultStorage() {
   }
 }
 
-function sanitizeRunes(value) {
+function sanitizeRunes(value, slot) {
   if (!Array.isArray(value)) return [];
   const result = [];
   for (const id of value) {
     if (typeof id !== 'string' || !Object.hasOwn(RUNE_BY_ID, id) || result.includes(id)) continue;
+    const definition = RUNE_BY_ID[id];
+    if (definition.supportedSlots && !definition.supportedSlots.includes(slot)) continue;
     result.push(id);
     if (result.length >= RUNE_SLOT_LIMIT) break;
   }
@@ -73,6 +75,9 @@ export class CombatLoadout {
       return { ok: true, reason: 'removed' };
     }
     const selectedRune = RUNE_BY_ID[runeId];
+    if (selectedRune.supportedSlots && !selectedRune.supportedSlots.includes(slot)) {
+      return { ok: false, reason: 'unsupported' };
+    }
     if (selectedRune.effects.elementOverride) {
       for (let index = current.length - 1; index >= 0; index -= 1) {
         if (RUNE_BY_ID[current[index]].effects.elementOverride) current.splice(index, 1);
@@ -95,6 +100,8 @@ export class CombatLoadout {
       radiusMultiplier: 1,
       speedMultiplier: 1,
       cooldownMultiplier: 1,
+      echoDelay: 0,
+      echoDamageMultiplier: 0,
       elementOverride: null,
     };
     if (slot !== 'bolt' && slot !== 'nova') return result;
@@ -108,6 +115,8 @@ export class CombatLoadout {
       result.radiusMultiplier *= effects.radiusMultiplier ?? 1;
       result.speedMultiplier *= effects.speedMultiplier ?? 1;
       result.cooldownMultiplier *= effects.cooldownMultiplier ?? 1;
+      result.echoDelay = Math.max(result.echoDelay, effects.echoDelay ?? 0);
+      result.echoDamageMultiplier = Math.max(result.echoDamageMultiplier, effects.echoDamageMultiplier ?? 0);
       if (effects.elementOverride) result.elementOverride = effects.elementOverride;
     }
     result.extraShots = Math.min(4, result.extraShots);
@@ -115,6 +124,10 @@ export class CombatLoadout {
     result.radiusMultiplier = Math.min(2, result.radiusMultiplier);
     result.speedMultiplier = Math.max(0.55, Math.min(1.5, result.speedMultiplier));
     result.cooldownMultiplier = Math.max(0.55, Math.min(1.4, result.cooldownMultiplier));
+    result.echoDelay = result.echoDamageMultiplier > 0
+      ? Math.max(0.3, Math.min(1.2, result.echoDelay))
+      : 0;
+    result.echoDamageMultiplier = Math.max(0, Math.min(0.8, result.echoDamageMultiplier));
     return result;
   }
 
@@ -137,8 +150,8 @@ export class CombatLoadout {
         this.classId = parsed.classId;
       }
       this.runes = {
-        bolt: sanitizeRunes(parsed.runes?.bolt),
-        nova: sanitizeRunes(parsed.runes?.nova),
+        bolt: sanitizeRunes(parsed.runes?.bolt, 'bolt'),
+        nova: sanitizeRunes(parsed.runes?.nova, 'nova'),
       };
       for (const slot of ['bolt', 'nova']) {
         const elementRuneIndex = this.runes[slot].findIndex((id) => RUNE_BY_ID[id].effects.elementOverride);

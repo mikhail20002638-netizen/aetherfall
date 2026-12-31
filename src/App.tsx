@@ -404,7 +404,10 @@ function App() {
                               type="button"
                               className={'rune-choice' + (equipped ? ' rune-choice-equipped' : '')}
                               aria-pressed={equipped}
-                              disabled={!equipped && selected.length >= RUNE_SLOT_LIMIT && !replacesTransmutation}
+                              disabled={
+                                (!equipped && selected.length >= RUNE_SLOT_LIMIT && !replacesTransmutation) ||
+                                Boolean(rune.supportedSlots && !rune.supportedSlots.includes(slot))
+                              }
                               onClick={() => toggleRune(slot, rune.id)}
                             >
                               <strong>{rune.name}</strong>

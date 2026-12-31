@@ -60,6 +60,8 @@ interface Projectile {
   attackToken: object | null;
   element: MageElementId;
   homingStrength: number;
+  delayed: boolean;
+  delayRemaining: number;
   lifeSteal: number;
   pullRadius: number;
 }
@@ -332,6 +334,8 @@ export class GameEngine {
     this.enemies.length = 0;
     for (const projectile of this.projectiles) {
       projectile.active = false;
+      projectile.delayed = false;
+      projectile.delayRemaining = 0;
       projectile.attackToken = null;
       projectile.mesh.visible = false;
       projectile.velocity.set(0, 0, 0);
@@ -419,7 +423,11 @@ export class GameEngine {
     if (!result.ok) {
       this.onSignal({
         type: 'toast',
-        text: result.reason === 'full' ? 'В этом заклинании уже заняты три ячейки рун.' : 'Неизвестная руна.',
+        text: result.reason === 'full'
+          ? 'В этом заклинании уже заняты три ячейки рун.'
+          : result.reason === 'unsupported'
+            ? 'Эта руна подходит только для эфирного снаряда.'
+            : 'Неизвестная руна.',
         tone: 'danger',
       });
       return;
@@ -767,6 +775,16 @@ export class GameEngine {
   private updateProjectiles(delta: number): void {
     for (const projectile of this.projectiles) {
       if (!projectile.active) continue;
+      if (projectile.delayed) {
+        projectile.delayRemaining = Math.max(0, projectile.delayRemaining - delta);
+        if (projectile.delayRemaining > 0) continue;
+        projectile.delayed = false;
+        projectile.delayRemaining = 0;
+        projectile.life = ETHER_BOLT.lifetimeSeconds;
+        projectile.attackToken = this.damageSystem.createAttackToken();
+        projectile.mesh.visible = true;
+        this.combatVfx.spawnImpact(projectile.mesh.position, projectile.element, 0.62);
+      }
       projectile.life -= delta;
       if (projectile.homingStrength > 0) {
         let nearest: Enemy | null = null;
@@ -797,6 +815,8 @@ export class GameEngine {
 
       if (projectile.life <= 0) {
         projectile.active = false;
+        projectile.delayed = false;
+        projectile.delayRemaining = 0;
         projectile.attackToken = null;
         projectile.mesh.visible = false;
         continue;
@@ -810,6 +830,8 @@ export class GameEngine {
         projectile.radius,
       )) {
         projectile.active = false;
+        projectile.delayed = false;
+        projectile.delayRemaining = 0;
         projectile.attackToken = null;
         projectile.mesh.visible = false;
         continue;
@@ -824,6 +846,8 @@ export class GameEngine {
         this.propHitPosition,
       )) {
         projectile.active = false;
+        projectile.delayed = false;
+        projectile.delayRemaining = 0;
         projectile.attackToken = null;
         projectile.mesh.visible = false;
         this.spawnBurst(this.propHitPosition, 16);
@@ -856,6 +880,8 @@ export class GameEngine {
         const hitApplied = projectile.attackToken !== null &&
           this.damageSystem.apply(enemy, projectile.damage * damageMultiplier, projectile.attackToken);
         projectile.active = false;
+        projectile.delayed = false;
+        projectile.delayRemaining = 0;
         projectile.attackToken = null;
         projectile.mesh.visible = false;
         if (hitApplied) {
@@ -1152,6 +1178,8 @@ export class GameEngine {
       const dirX = baseX * cosine + baseZ * sine;
       const dirZ = -baseX * sine + baseZ * cosine;
       projectile.active = true;
+      projectile.delayed = false;
+      projectile.delayRemaining = 0;
       projectile.life = ETHER_BOLT.lifetimeSeconds;
       projectile.damage = (ETHER_BOLT.damage + this.boltDamageBonus) *
         mage.damageMultiplier * heatMultiplier * modifiers.damageMultiplier *
@@ -1171,6 +1199,29 @@ export class GameEngine {
       projectile.mesh.material = this.projectileElementMaterials[element];
       projectile.mesh.visible = true;
       projectile.mesh.scale.setScalar(modifiers.radiusMultiplier);
+
+      if (modifiers.echoDamageMultiplier > 0 && modifiers.echoDelay > 0) {
+        const echo = this.projectiles.find((entry) => !entry.active);
+        if (echo) {
+          echo.active = true;
+          echo.delayed = true;
+          echo.delayRemaining = modifiers.echoDelay;
+          echo.life = 0;
+          echo.damage = projectile.damage * modifiers.echoDamageMultiplier;
+          echo.radius = projectile.radius;
+          echo.attackToken = null;
+          echo.element = projectile.element;
+          echo.homingStrength = projectile.homingStrength;
+          echo.lifeSteal = projectile.lifeSteal;
+          echo.pullRadius = projectile.pullRadius;
+          echo.velocity.copy(projectile.velocity);
+          echo.mesh.position.copy(projectile.mesh.position);
+          echo.mesh.material = projectile.mesh.material;
+          echo.mesh.scale.copy(projectile.mesh.scale);
+          echo.mesh.rotation.copy(projectile.mesh.rotation);
+          echo.mesh.visible = false;
+        }
+      }
       fired += 1;
     }
     if (fired === 0) return;
@@ -1450,6 +1501,8 @@ export class GameEngine {
         attackToken: null,
         element: 'fire',
         homingStrength: 0,
+        delayed: false,
+        delayRemaining: 0,
         lifeSteal: 0,
         pullRadius: 0,
       });

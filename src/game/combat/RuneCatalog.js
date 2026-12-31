@@ -36,6 +36,13 @@ export const RUNE_CATALOG = Object.freeze([
     effects: Object.freeze({ cooldownMultiplier: 0.86 }),
   }),
   Object.freeze({
+    id: 'echo-formula',
+    name: 'Эхо формулы',
+    description: 'Через 0,6 секунды повторяет выпуск снаряда с 62% исходного урона.',
+    supportedSlots: Object.freeze(['bolt']),
+    effects: Object.freeze({ echoDelay: 0.6, echoDamageMultiplier: 0.62 }),
+  }),
+  Object.freeze({
     id: 'ember-transmutation',
     name: 'Огненное превращение',
     description: 'Преобразует стихию выбранного заклинания в огонь.',

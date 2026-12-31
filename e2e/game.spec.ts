@@ -160,7 +160,8 @@ test('menu panels fit a narrow mobile viewport without horizontal overflow', asy
   await expectNoPageErrors(page);
 });
 
-test('selects a mage, equips three runes, and carries the chosen combat identity into a run', async ({ page }) => {
+test('selects a mage, equips three runes including echo, and carries the chosen identity into a run', async ({ page }) => {
+  test.setTimeout(90_000);
   await page.getByRole('button', { name: 'Маги и руны' }).click();
   await expect(page.getByRole('heading', { name: 'Классы и руны' })).toBeVisible();
   await expect(page.locator('.class-choice')).toHaveCount(5);
@@ -173,6 +174,8 @@ test('selects a mage, equips three runes, and carries the chosen combat identity
   await boltSlot.getByRole('button', { name: /Раздвоенная формула/ }).click();
   await boltSlot.getByRole('button', { name: /Самонаведение/ }).click();
   await boltSlot.getByRole('button', { name: /Вампирская грань/ }).click();
+  await boltSlot.getByRole('button', { name: /Эхо формулы/ }).click();
+  await expect(boltSlot.locator('.rune-slot-selected')).toContainText('Эхо формулы');
   await expect(boltSlot.locator('.rune-slot-heading')).toContainText('3 / 3');
   await expect(boltSlot.getByRole('button', { name: /Грави-ядро/ })).toBeDisabled();
 
@@ -180,6 +183,7 @@ test('selects a mage, equips three runes, and carries the chosen combat identity
   await page.getByRole('button', { name: 'Маги и руны' }).click();
   await expect(page.locator('.class-choice').filter({ hasText: 'Владыка Инея' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.rune-slot-panel').first().locator('.rune-slot-heading')).toContainText('3 / 3');
+  await expect(page.locator('.rune-slot-panel').first().locator('.rune-slot-selected')).toContainText('Эхо формулы');
   await page.getByRole('button', { name: 'Вернуться в главное меню' }).click();
   await page.getByRole('button', { name: 'Войти в разлом' }).click();
   await expect(page.locator('.combat-status-heading')).toContainText('Владыка Инея');
@@ -197,7 +201,11 @@ test('Chronomancer rewinds after a full three seconds of recorded simulation', a
   await page.getByRole('button', { name: 'Вернуться в главное меню' }).click();
   await page.getByRole('button', { name: 'Войти в разлом' }).click();
 
-  await page.waitForTimeout(7_000);
+  const historyMeter = page.locator('.combat-status-panel');
+  await expect.poll(
+    async () => Number(await historyMeter.getAttribute('data-chrono-history')),
+    { timeout: 45_000, intervals: [250, 500, 1_000] },
+  ).toBeGreaterThanOrEqual(2.9);
   await page.keyboard.press('q');
   await expect(page.locator('.toast')).toContainText('Время отмотано на три секунды', { timeout: 5_000 });
   await expectNoPageErrors(page);

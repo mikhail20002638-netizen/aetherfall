@@ -52,11 +52,13 @@ test('CombatLoadout persists class choice and rune slots across instances', () =
   assert.equal(first.toggleRune('bolt', 'forked-formula').reason, 'equipped');
   assert.equal(first.toggleRune('bolt', 'seeking-glyph').reason, 'equipped');
   assert.equal(first.toggleRune('nova', 'gravity-core').reason, 'equipped');
+  assert.equal(first.toggleRune('bolt', 'echo-formula').reason, 'equipped');
 
   const reloaded = new CombatLoadout(storage);
   assert.equal(reloaded.getClassId(), 'frost-lord');
   assert.deepEqual(reloaded.getRunes('bolt'), ['forked-formula', 'seeking-glyph']);
   assert.deepEqual(reloaded.getRunes('nova'), ['gravity-core']);
+  assert.deepEqual(reloaded.getRunes('bolt'), ['echo-formula']);
 });
 
 test('CombatLoadout enforces three runes per spell and removes duplicate selections', () => {
@@ -100,6 +102,12 @@ test('rune combinations change projectile count, seeking, damage, life-steal and
   const nova = loadout.getSpellModifiers('nova');
   assert.equal(nova.lifeSteal, 0.06);
   assert.equal(nova.cooldownMultiplier, 0.86);
+
+  loadout.toggleRune('bolt', 'echo-formula');
+  const echo = loadout.getSpellModifiers('bolt');
+  assert.equal(echo.echoDelay, 0.6);
+  assert.equal(echo.echoDamageMultiplier, 0.62);
+  assert.equal(loadout.toggleRune('nova', 'echo-formula').reason, 'unsupported');
 });
 
 test('CombatLoadout rejects unknown classes, runes and invalid slots', () => {

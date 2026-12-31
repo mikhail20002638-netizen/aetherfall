@@ -3,7 +3,7 @@ import type { RuneId, RuneEffects, SpellSlotId } from './RuneCatalog.js';
 export interface SpellModifiers extends Required<Omit<RuneEffects, 'elementOverride'>> {
   elementOverride: MageElementId | null;
 }
-export type RuneToggleResult = { ok: true; reason: 'removed' | 'equipped' } | { ok: false; reason: 'unknown' | 'full' };
+export type RuneToggleResult = { ok: true; reason: 'removed' | 'equipped' } | { ok: false; reason: 'unknown' | 'full' | 'unsupported' };
 export declare class CombatLoadout {
   constructor(storage?: { getItem(key: string): string | null; setItem(key: string, value: string): void } | null, key?: string);
   getClassId(): MageClassId;
