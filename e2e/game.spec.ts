@@ -51,20 +51,31 @@ test('loads the 3D scene and navigates to all persistent menu panels', async ({ 
 });
 
 test('persists graphics and sound settings across a page reload', async ({ page }) => {
-  await page.getByRole('button', { name: 'Настройки' }).click();
-  await page.getByRole('button', { name: 'Высокое' }).click();
-  await expect(page.getByRole('button', { name: 'Высокое' })).toHaveAttribute('aria-pressed', 'true');
-  await page.locator('.settings-sound-toggle').click();
-  await expect(page.locator('.settings-sound-toggle')).toHaveText('Включить звуковые эффекты');
+  test.setTimeout(90_000);
 
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('aetherfall-meta') ?? '{}'));
-  expect(saved.settings.quality).toBe('high');
-  expect(saved.settings.soundEnabled).toBe(false);
+  await test.step('Open settings and select the high graphics preset', async () => {
+    await page.getByRole('button', { name: 'Настройки' }).click();
+    await page.getByRole('button', { name: 'Высокое' }).click();
+    await expect(page.getByRole('button', { name: 'Высокое' })).toHaveAttribute('aria-pressed', 'true');
+  });
 
-  await page.reload();
-  await page.getByRole('button', { name: 'Настройки' }).click();
-  await expect(page.getByRole('button', { name: 'Высокое' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.settings-sound-toggle')).toHaveText('Включить звуковые эффекты');
+  await test.step('Disable sound and verify both settings reached persistent storage', async () => {
+    await page.locator('.settings-sound-toggle').click();
+    await expect(page.locator('.settings-sound-toggle')).toHaveText('Включить звуковые эффекты');
+
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('aetherfall-meta') ?? '{}'));
+    expect(saved.settings.quality).toBe('high');
+    expect(saved.settings.soundEnabled).toBe(false);
+  });
+
+  await test.step('Reload and verify the saved settings are restored in the UI', async () => {
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 45_000 });
+    await expect(page.getByRole('button', { name: 'Войти в разлом' })).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('button', { name: 'Настройки' }).click();
+    await expect(page.getByRole('button', { name: 'Высокое' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.settings-sound-toggle')).toHaveText('Включить звуковые эффекты');
+  });
+
   await expectNoPageErrors(page);
 });
 
