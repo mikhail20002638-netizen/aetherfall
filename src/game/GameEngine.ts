@@ -1421,7 +1421,57 @@ export class GameEngine {
     );
     belt.rotation.x = Math.PI / 2;
     belt.position.y = 0.58;
-    torso.add(robe, mantle, belt);
+
+    const capeGeometry = this.trackGeometry(new THREE.ConeGeometry(0.56, 1.48, 9, 1, true));
+    const capeMaterial = this.makeStandard({
+      color: 0x0b1428,
+      roughness: 0.76,
+      metalness: 0.08,
+      emissive: 0x101c3b,
+      emissiveIntensity: 0.34,
+      side: THREE.DoubleSide,
+    });
+    const cape = new THREE.Mesh(capeGeometry, capeMaterial);
+    cape.position.set(0, 0.82, -0.3);
+    cape.rotation.z = 0.08;
+
+    const hem = new THREE.Mesh(
+      this.trackGeometry(new THREE.TorusGeometry(0.54, 0.034, 7, 40)),
+      this.makeBasic({ color: 0x4ab6d0, transparent: true, opacity: 0.68 }),
+    );
+    hem.rotation.x = Math.PI / 2;
+    hem.position.y = 0.18;
+
+    const robeTrim = new THREE.Mesh(
+      this.trackGeometry(new THREE.TorusGeometry(0.435, 0.018, 6, 40)),
+      this.makeBasic({ color: 0xa58bff, transparent: true, opacity: 0.72 }),
+    );
+    robeTrim.rotation.x = Math.PI / 2;
+    robeTrim.position.y = 0.49;
+
+    const amulet = new THREE.Mesh(this.relicGeometry, this.playerCoreMaterial);
+    amulet.name = 'wizard-amulet';
+    amulet.scale.set(0.16, 0.2, 0.12);
+    amulet.position.set(0, 1.31, 0.43);
+    amulet.rotation.z = Math.PI / 4;
+
+    const shoulderGeometry = this.trackGeometry(new THREE.SphereGeometry(0.24, 10, 8));
+    const shoulderMaterial = this.makeStandard({
+      color: 0x344c6b,
+      roughness: 0.38,
+      metalness: 0.62,
+      emissive: 0x142a43,
+      emissiveIntensity: 0.42,
+    });
+    const shoulderPads: THREE.Mesh[] = [];
+    for (const side of [-1, 1]) {
+      const pad = new THREE.Mesh(shoulderGeometry, shoulderMaterial);
+      pad.scale.set(1.25, 0.62, 1);
+      pad.position.set(side * 0.39, 1.43, 0);
+      shoulderPads.push(pad);
+    }
+
+    torso.add(robe, cape, mantle, belt, hem, robeTrim, amulet, ...shoulderPads);
 
     const headGeometry = this.trackGeometry(new THREE.SphereGeometry(0.28, 12, 10));
     const headMaterial = this.makeStandard({ color: 0x9a8b9b, roughness: 0.75, metalness: 0.05 });
@@ -1446,8 +1496,16 @@ export class GameEngine {
       this.makeStandard({ color: 0x34425f, roughness: 0.4, metalness: 0.35 }),
     );
     brim.position.y = 0.17;
+    const hatBand = new THREE.Mesh(
+      this.trackGeometry(new THREE.TorusGeometry(0.32, 0.026, 6, 28)),
+      this.makeBasic({ color: 0x77dfe8, transparent: true, opacity: 0.82 }),
+    );
+    hatBand.position.y = 0.26;
+    const hatGem = new THREE.Mesh(this.relicGeometry, this.playerCoreMaterial);
+    hatGem.scale.setScalar(0.12);
+    hatGem.position.set(0, 0.84, 0);
     headPivot.position.set(0, 1.76, 0);
-    headPivot.add(head, hat, brim);
+    headPivot.add(head, hat, brim, hatBand, hatGem);
 
     const armGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.13, 0.17, 0.72, 8));
     const handGeometry = this.trackGeometry(new THREE.SphereGeometry(0.13, 10, 8));
@@ -1473,8 +1531,17 @@ export class GameEngine {
     staffCrystal.scale.setScalar(0.34);
     staffCrystal.position.set(0.12, 1.06, 0);
     staffCrystal.name = 'player-core';
+    const staffHalo = new THREE.Mesh(
+      this.trackGeometry(new THREE.TorusGeometry(0.24, 0.028, 6, 28)),
+      this.makeBasic({ color: 0x79e8f2, transparent: true, opacity: 0.9 }),
+    );
+    staffHalo.position.copy(staffCrystal.position);
+    staffHalo.rotation.x = Math.PI / 2;
+    const staffPommel = new THREE.Mesh(this.relicGeometry, this.playerCoreMaterial);
+    staffPommel.scale.setScalar(0.13);
+    staffPommel.position.set(-0.02, -0.92, 0);
     staffPivot.position.set(0.26, -0.36, -0.05);
-    staffPivot.add(staffShaft, staffCrystal);
+    staffPivot.add(staffShaft, staffCrystal, staffHalo, staffPommel);
     rightArm.add(staffPivot);
 
     root.add(torso, headPivot, leftArm, rightArm);
