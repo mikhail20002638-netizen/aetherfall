@@ -92,5 +92,6 @@ test('GameStateMachine permits only supported run transitions', () => {
   assert.equal(state.transition('playing'), 'playing');
   assert.equal(state.transition('game-over'), 'game-over');
   assert.equal(state.transition('playing'), 'playing');
+  assert.equal(state.transition('game-over'), 'game-over');
   assert.throws(() => state.transition('paused'), /Invalid game phase transition/);
 });
