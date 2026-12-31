@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import type { GamePhase, SignalListener, SnapshotListener } from './types';
+import { GameLoop } from './runtime/GameLoop.js';
+import { PauseManager } from './runtime/PauseManager.js';
+import { GameStateMachine } from './runtime/GameStateMachine.js';
 
 interface Enemy {
   group: THREE.Group;
@@ -55,6 +58,9 @@ export class GameEngine {
   private readonly tempVector = new THREE.Vector3();
   private readonly onSnapshot: SnapshotListener;
   private readonly onSignal: SignalListener;
+  private readonly gameLoop: GameLoop;
+  private readonly pauseManager: PauseManager;
+  private readonly stateMachine = new GameStateMachine('menu');
   private readonly player: THREE.Group;
   private readonly enemyMaterialA: THREE.MeshStandardMaterial;
   private readonly enemyMaterialB: THREE.MeshStandardMaterial;
@@ -85,10 +91,8 @@ export class GameEngine {
   private invulnerability = 0;
   private dashRequested = false;
   private gameTime = 0;
-  private previousFrame = 0;
   private lastSnapshotAt = 0;
   private lastSnapshotPhase: GamePhase = 'menu';
-  private animationFrame = 0;
   private disposed = false;
   private soundEnabled = true;
   private audioContext: AudioContext | null = null;
@@ -168,31 +172,36 @@ export class GameEngine {
     this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
 
-    this.previousFrame = performance.now();
+    this.gameLoop = new GameLoop(
+      (delta) => {
+        if (this.phase === 'playing') this.update(delta);
+      },
+      () => this.renderer.render(this.scene, this.camera),
+    );
+    this.gameLoop.setPaused(true);
+    this.pauseManager = new PauseManager((paused) => this.gameLoop.setPaused(paused), true);
     this.emitSnapshot(true);
-    this.animationFrame = requestAnimationFrame(this.frame);
+    this.gameLoop.start();
   }
 
   start(): void {
     if (this.phase !== 'menu') return;
-    this.phase = 'playing';
+    this.transitionPhase('playing');
     this.spawnWave();
-    this.previousFrame = performance.now();
     this.emitSnapshot(true);
     this.playTone(440, 0.2, 'sine');
   }
 
   togglePause(): void {
     if (this.phase === 'playing') {
-      this.phase = 'paused';
+      this.transitionPhase('paused');
       this.keys.clear();
       this.emitSnapshot(true);
       this.playTone(260, 0.09, 'sine');
       return;
     }
     if (this.phase === 'paused') {
-      this.phase = 'playing';
-      this.previousFrame = performance.now();
+      this.transitionPhase('playing');
       this.emitSnapshot(true);
       this.playTone(390, 0.1, 'sine');
     }
@@ -223,9 +232,8 @@ export class GameEngine {
     this.invulnerability = 0;
     this.dashRequested = false;
     this.keys.clear();
-    this.phase = 'playing';
+    this.transitionPhase('playing');
     this.spawnWave();
-    this.previousFrame = performance.now();
     this.emitSnapshot(true);
     this.playTone(440, 0.18, 'triangle');
   }
@@ -237,7 +245,7 @@ export class GameEngine {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    cancelAnimationFrame(this.animationFrame);
+    this.gameLoop.stop();
     window.removeEventListener('resize', this.resize);
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
@@ -256,15 +264,10 @@ export class GameEngine {
     this.keys.clear();
   }
 
-  private readonly frame = (timestamp: number): void => {
-    if (this.disposed) return;
-    const rawDelta = Math.max(0, (timestamp - this.previousFrame) / 1000);
-    this.previousFrame = timestamp;
-    const delta = Math.min(rawDelta, 0.05);
-    if (this.phase === 'playing') this.update(delta);
-    this.renderer.render(this.scene, this.camera);
-    this.animationFrame = requestAnimationFrame(this.frame);
-  };
+  private transitionPhase(nextPhase: GamePhase): void {
+    this.phase = this.stateMachine.transition(nextPhase);
+    this.pauseManager.setPaused(this.phase !== 'playing');
+  }
 
   private update(delta: number): void {
     this.gameTime += delta;
@@ -522,7 +525,7 @@ export class GameEngine {
     this.onSignal({ type: 'toast', text: 'Эхо разлома коснулось тебя: −' + amount, tone: 'danger' });
     this.playTone(110, 0.2, 'triangle');
     if (this.health <= 0) {
-      this.phase = 'game-over';
+      this.transitionPhase('game-over');
       this.keys.clear();
       this.onSignal({ type: 'toast', text: 'Свет мага угас. Разлом остался открытым.', tone: 'danger' });
     }
