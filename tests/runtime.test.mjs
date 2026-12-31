@@ -4,6 +4,10 @@ import { SimulationClock } from '../src/game/runtime/SimulationClock.js';
 import { GameLoop } from '../src/game/runtime/GameLoop.js';
 import { PauseManager } from '../src/game/runtime/PauseManager.js';
 import { GameStateMachine } from '../src/game/runtime/GameStateMachine.js';
+import { CollisionSystem } from '../src/game/systems/CollisionSystem.js';
+import { MovementSystem } from '../src/game/systems/MovementSystem.js';
+import { InputSystem } from '../src/game/systems/InputSystem.js';
+import { AnimationController } from '../src/game/animation/AnimationController.js';
 
 test('SimulationClock starts at zero and clamps large frame deltas', () => {
   const clock = new SimulationClock(0.05);
@@ -96,9 +100,6 @@ test('GameStateMachine permits only supported run transitions', () => {
   assert.throws(() => state.transition('paused'), /Invalid game phase transition/);
 });
 
-import { CollisionSystem } from '../src/game/systems/CollisionSystem.js';
-import { MovementSystem } from '../src/game/systems/MovementSystem.js';
-import { InputSystem } from '../src/game/systems/InputSystem.js';
 
 test('CollisionSystem stops fast circle movement before a pillar', () => {
   const collision = new CollisionSystem(10, [{ x: 0, z: 0, radius: 1 }]);
@@ -163,4 +164,70 @@ test('InputSystem normalizes diagonal movement and consumes dash exactly once', 
   input.readMovement(movement);
   assert.equal(movement.x, 0);
   assert.equal(movement.z, 0);
+});
+
+
+function createMockWizardRig() {
+  const part = () => ({
+    position: { x: 0, y: 0, z: 0 },
+    rotation: { x: 0, y: 0, z: 0 },
+  });
+  return {
+    root: part(),
+    torso: part(),
+    head: part(),
+    leftArm: part(),
+    rightArm: part(),
+    staff: part(),
+  };
+}
+
+test('AnimationController blends idle and locomotion poses without changing the root transform', () => {
+  const rig = createMockWizardRig();
+  const controller = new AnimationController(rig);
+  controller.setLocomotion(true);
+  controller.update(1 / 60, 1);
+  assert.equal(controller.state, 'move');
+  assert.ok(rig.torso.position.y > 0);
+  assert.notEqual(rig.leftArm.rotation.x, 0);
+  assert.equal(rig.root.rotation.x, 0);
+  assert.equal(rig.root.position.y, 0);
+});
+
+test('AnimationController holds cast and dash event poses before returning to locomotion', () => {
+  const rig = createMockWizardRig();
+  const controller = new AnimationController(rig);
+  controller.setLocomotion(true);
+  assert.equal(controller.trigger('cast'), true);
+  controller.setLocomotion(true);
+  controller.update(0.08, 2);
+  assert.equal(controller.state, 'cast');
+  assert.ok(rig.staff.rotation.x < -0.1);
+  controller.update(0.5, 2.5);
+  assert.equal(controller.state, 'move');
+
+  assert.equal(controller.trigger('dash'), true);
+  controller.update(0.04, 3);
+  assert.equal(controller.state, 'dash');
+  assert.ok(rig.torso.rotation.x > 0);
+  controller.update(0.3, 3.3);
+  assert.equal(controller.state, 'move');
+});
+
+test('AnimationController prioritizes hurt and death, and resets cleanly for a new run', () => {
+  const rig = createMockWizardRig();
+  const controller = new AnimationController(rig);
+  assert.equal(controller.trigger('cast'), true);
+  assert.equal(controller.trigger('hurt'), true);
+  assert.equal(controller.trigger('dash'), false);
+  assert.equal(controller.trigger('death'), true);
+  controller.update(1, 4);
+  assert.equal(controller.state, 'death');
+  assert.equal(controller.trigger('hurt'), false);
+
+  controller.reset();
+  controller.update(0.1, 5);
+  assert.equal(controller.state, 'idle');
+  assert.ok(Math.abs(rig.torso.rotation.x) < 1e-9);
+  assert.ok(Number.isFinite(rig.staff.rotation.z));
 });
