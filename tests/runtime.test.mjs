@@ -458,6 +458,7 @@ test('MetaProgressionStore migrates version zero and clamps untrusted save value
   assert.equal(snapshot.upgrades.find((upgrade) => upgrade.id === 'reservoir')?.rank, 0);
   assert.equal(snapshot.upgrades.find((upgrade) => upgrade.id === 'spellcraft')?.rank, 1);
   assert.equal(snapshot.settings.soundEnabled, false);
+  assert.equal(snapshot.achievements.find((entry) => entry.id === 'first-step')?.unlocked, true);
   assert.equal(snapshot.settings.quality, 'medium');
   assert.equal(snapshot.settings.volume, 0.72);
   assert.equal(snapshot.codex.find((entry) => entry.id === 'stalker')?.discovered, true);
@@ -488,6 +489,12 @@ test('MetaProgressionStore unlocks persistent achievements and pays each reward 
   const repeatReward = meta.recordRun({ score: 50, kills: 0, bossKills: 0, wave: 1 });
   assert.equal(repeatReward, 0);
   assert.equal(meta.getSnapshot().sigils, 80);
+
+  meta.recordRun();
+  const veteranReward = meta.recordRun();
+  assert.equal(veteranReward, 15);
+  assert.equal(meta.getSnapshot().achievements.find((entry) => entry.id === 'veteran')?.unlocked, true);
+  assert.equal(meta.getSnapshot().sigils, 95);
 });
 
 test('MetaProgressionStore migrates saved version one without losing progress or settings', () => {
