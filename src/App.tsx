@@ -10,6 +10,9 @@ import {
   Moon,
   Pause,
   Play,
+  Minimize2,
+  Maximize2,
+  X,
   RotateCcw,
   Sparkles,
   Trophy,
@@ -65,7 +68,29 @@ function App() {
   const [signal, setSignal] = useState<GameSignal | null>(null);
   const [engineError, setEngineError] = useState<string | null>(null);
   const [menuPanel, setMenuPanel] = useState<'shop' | 'codex' | 'settings' | 'achievements' | null>(null);
+  const [desktopFullscreen, setDesktopFullscreen] = useState(false);
+  const [desktopResolution, setDesktopResolution] = useState('1600x900');
   const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const bridge = window.aetherfallDesktop;
+    if (!bridge) return;
+    let mounted = true;
+    void bridge.getWindowState().then((state) => {
+      if (mounted) setDesktopFullscreen(state.fullscreen);
+    });
+    const unsubscribe = bridge.onWindowState((state) => setDesktopFullscreen(state.fullscreen));
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    const suppressContextMenu = (event: MouseEvent) => event.preventDefault();
+    document.addEventListener('contextmenu', suppressContextMenu);
+    return () => document.removeEventListener('contextmenu', suppressContextMenu);
+  }, []);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -148,7 +173,7 @@ function App() {
 
       {!engineError && (
         <>
-          <header className="topbar">
+          <header className="topbar desktop-drag-region">
             <a className="brand-lockup" href="#" aria-label="Aetherfall — главная">
               <span className="brand-mark"><Sparkles size={17} /></span>
               <span>
@@ -194,6 +219,19 @@ function App() {
                 <button className="icon-button" onClick={togglePause} aria-label="Пауза" title="Пауза · Esc">
                   <Pause size={17} />
                 </button>
+              )}
+              {window.aetherfallDesktop && (
+                <div className="desktop-window-controls" aria-label="Управление окном">
+                  <button className="window-control" onClick={() => void window.aetherfallDesktop?.minimize()} aria-label="Свернуть окно" title="Свернуть">
+                    <Minimize2 size={14} />
+                  </button>
+                  <button className="window-control" onClick={() => void window.aetherfallDesktop?.toggleFullscreen()} aria-label={desktopFullscreen ? 'Оконный режим' : 'Полный экран'} title={desktopFullscreen ? 'Оконный режим' : 'Полный экран · F11'}>
+                    <Maximize2 size={14} />
+                  </button>
+                  <button className="window-control window-close" onClick={() => void window.aetherfallDesktop?.close()} aria-label="Закрыть игру" title="Закрыть AETHERFALL">
+                    <X size={15} />
+                  </button>
+                </div>
               )}
             </div>
           </header>
@@ -405,13 +443,38 @@ function App() {
                     />
                   </label>
                 </div>
+                {window.aetherfallDesktop && (
+                  <div className="settings-section">
+                    <div className="settings-heading">
+                      <strong>Окно и разрешение</strong>
+                      <span>{desktopFullscreen ? 'ПОЛНЫЙ ЭКРАН' : 'ОКОННЫЙ РЕЖИМ'}</span>
+                    </div>
+                    <div className="desktop-resolution-options">
+                      {(['1280x720', '1600x900', '1920x1080', '2560x1440', 'native'] as const).map((resolution) => (
+                        <button
+                          key={resolution}
+                          className={'quality-option' + (desktopResolution === resolution ? ' quality-selected' : '')}
+                          aria-pressed={desktopResolution === resolution}
+                          onClick={() => {
+                            setDesktopResolution(resolution);
+                            void window.aetherfallDesktop?.setResolution(resolution);
+                          }}
+                        >
+                          <strong>{resolution === 'native' ? 'Native' : resolution.replace('x', ' × ')}</strong>
+                          <span>{resolution === 'native' ? 'Размер экрана' : 'Разрешение окна'}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <p className="settings-footnote">F11 переключает полный экран. Esc управляет паузой, Alt+F4 закрывает приложение.</p>
+                  </div>
+                )}
                 <button className="text-button" onClick={() => setMenuPanel(null)}>{phase === 'paused' ? 'Вернуться к паузе' : 'Вернуться в главное меню'}</button>
               </div>
             </section>
           )}
 
           {phase === 'playing' && (
-            <div className="bottom-hints">
+            <div className="bottom-hints skill-bar">
               <div className="hint-pill">
                 <span className="keycap">W</span><span className="keycap">A</span><span className="keycap">S</span><span className="keycap">D</span>
                 <span className="hint-label">{ru.move}</span>
@@ -514,7 +577,7 @@ function App() {
 
           <footer className="footer-note">
             <span><CircleHelp size={13} /> {ru.objective}</span>
-            <span className="build-tag"><Keyboard size={13} /> ИГРОВОЙ СРЕЗ 01</span>
+            <span className="build-tag"><Keyboard size={13} /> AETHERFALL · WINDOWS / WEB</span>
           </footer>
         </>
       )}
