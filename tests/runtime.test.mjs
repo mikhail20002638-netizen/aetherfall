@@ -95,3 +95,72 @@ test('GameStateMachine permits only supported run transitions', () => {
   assert.equal(state.transition('game-over'), 'game-over');
   assert.throws(() => state.transition('paused'), /Invalid game phase transition/);
 });
+
+import { CollisionSystem } from '../src/game/systems/CollisionSystem.js';
+import { MovementSystem } from '../src/game/systems/MovementSystem.js';
+import { InputSystem } from '../src/game/systems/InputSystem.js';
+
+test('CollisionSystem stops fast circle movement before a pillar', () => {
+  const collision = new CollisionSystem(10, [{ x: 0, z: 0, radius: 1 }]);
+  const position = { x: 0, z: 0 };
+  collision.moveCircle(-3, 0, 6, 0, 0.5, position);
+  assert.ok(position.x < -1.5);
+  assert.ok(position.x > -1.6);
+  assert.ok(Math.abs(position.z) < 1e-6);
+});
+
+test('CollisionSystem slides along a pillar instead of getting stuck', () => {
+  const collision = new CollisionSystem(10, [{ x: 0, z: 0, radius: 1 }]);
+  const position = { x: 0, z: 0 };
+  collision.moveCircle(-3, 0, 6, 2, 0.5, position);
+  assert.ok(Math.hypot(position.x, position.z) >= 1.515);
+  assert.ok(position.z > 1);
+});
+
+test('CollisionSystem keeps the whole player circle inside the arena boundary', () => {
+  const collision = new CollisionSystem(5, []);
+  const position = { x: 0, z: 0 };
+  collision.moveCircle(0, 0, 10, 0, 0.5, position);
+  assert.ok(position.x <= 4.485 + 1e-6);
+  assert.ok(position.x > 4.4);
+});
+
+test('CollisionSystem finds a safe enemy spawn away from obstacles and arena edge', () => {
+  const collision = new CollisionSystem(10, [{ id: 'pillar', x: 5, z: 0, radius: 1 }]);
+  const position = { x: 0, z: 0 };
+  assert.equal(collision.findFreePosition(5, 0, 0.5, position), true);
+  assert.ok(Math.hypot(position.x - 5, position.z) >= 1.5);
+  assert.ok(collision.isCircleFree(position.x, position.z, 0.5));
+});
+
+test('CollisionSystem detects swept projectile paths through obstacles', () => {
+  const collision = new CollisionSystem(10, [{ x: 0, z: 0, radius: 1 }]);
+  assert.equal(collision.segmentHitsAnyObstacle(-3, 0, 3, 0, 0.17), true);
+  assert.equal(collision.segmentHitsAnyObstacle(-3, 3, 3, 3, 0.17), false);
+});
+
+test('MovementSystem delegates obstacle-safe movement and spawn selection', () => {
+  const collision = new CollisionSystem(10, [{ x: 0, z: 0, radius: 1 }]);
+  const movement = new MovementSystem(collision);
+  const position = { x: 0, z: 0 };
+  movement.moveCircle(-3, 0, 6, 0, 0.5, position);
+  assert.ok(position.x < -1.5);
+  assert.equal(movement.findSafePosition(0, 0, 0.5, position), true);
+});
+
+test('InputSystem normalizes diagonal movement and consumes dash exactly once', () => {
+  const input = new InputSystem();
+  const movement = { x: 0, z: 0 };
+  input.keyDown('KeyW');
+  input.keyDown('KeyD');
+  input.readMovement(movement);
+  assert.ok(Math.abs(Math.hypot(movement.x, movement.z) - 1) < 1e-9);
+  assert.ok(movement.x > 0 && movement.z < 0);
+  input.keyDown('ShiftLeft');
+  assert.equal(input.consumeDashRequest(), true);
+  assert.equal(input.consumeDashRequest(), false);
+  input.clear();
+  input.readMovement(movement);
+  assert.equal(movement.x, 0);
+  assert.equal(movement.z, 0);
+});
