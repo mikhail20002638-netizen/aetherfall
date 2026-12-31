@@ -64,7 +64,7 @@ test('persists graphics and sound settings across a page reload', async ({ page 
   await page.reload();
   await page.getByRole('button', { name: 'Настройки' }).click();
   await expect(page.getByRole('button', { name: 'Высокое' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('button', { name: 'Включить звук' })).toBeVisible();
+  await expect(page.locator('.settings-sound-toggle')).toHaveText('Включить звуковые эффекты');
   await expectNoPageErrors(page);
 });
 
