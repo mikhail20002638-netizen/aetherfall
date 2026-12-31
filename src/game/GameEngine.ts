@@ -71,6 +71,7 @@ export class GameEngine {
   private readonly movementResult = { x: 0, z: 0 };
   private readonly spawnResult = { x: 0, z: 0 };
   private readonly projectilePrevious = new THREE.Vector3();
+  private readonly propHitPosition = new THREE.Vector3();
   private readonly damageSystem = new DamageSystem();
   private readonly enemyAI = new EnemyAISystem();
   private readonly enemies: Enemy[] = [];
@@ -659,6 +660,25 @@ export class GameEngine {
         projectile.active = false;
         projectile.attackToken = null;
         projectile.mesh.visible = false;
+        continue;
+      }
+
+      if (this.worldEnvironment?.hitProp(
+        this.projectilePrevious.x,
+        this.projectilePrevious.z,
+        projectile.mesh.position.x,
+        projectile.mesh.position.z,
+        projectile.radius,
+        this.propHitPosition,
+      )) {
+        projectile.active = false;
+        projectile.attackToken = null;
+        projectile.mesh.visible = false;
+        this.spawnBurst(this.propHitPosition, 16);
+        this.score += 12;
+        this.mana = Math.min(this.maxMana, this.mana + 3);
+        this.playTone(820, 0.07, 'triangle');
+        this.emitSnapshot();
         continue;
       }
 
