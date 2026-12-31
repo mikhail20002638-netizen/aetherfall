@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PILLAR_OBSTACLES } from '../arena/arenaConfig.js';
+import { PILLAR_OBSTACLES, RUIN_OBSTACLES } from '../arena/arenaConfig.js';
 import { TextureFactory } from './TextureFactory.js';
 import {
   attachWindToStandardMaterial,
@@ -14,6 +14,7 @@ import {
 export interface ArenaEnvironment {
   update(worldTime: number, deltaSeconds: number): void;
   setQuality(quality: 'low' | 'medium' | 'high'): void;
+  hitProp(startX: number, startZ: number, endX: number, endZ: number, projectileRadius: number, hitPosition: THREE.Vector3): boolean;
   dispose(): void;
 }
 
@@ -28,6 +29,13 @@ export class ArenaBuilder {
   private sky: THREE.Mesh | null = null;
   private grass: THREE.InstancedMesh | null = null;
   private readonly rotatingGroups: THREE.Object3D[] = [];
+  private readonly breakableProps: Array<{
+    group: THREE.Group;
+    x: number;
+    z: number;
+    radius: number;
+    active: boolean;
+  }> = [];
   private disposed = false;
 
   private geometry<T extends THREE.BufferGeometry>(geometry: T): T {
@@ -94,6 +102,7 @@ export class ArenaBuilder {
 
     this.createIslandPlatform(scene);
     this.createArchitecture(scene);
+    this.createRuinDebris(scene);
     this.createWaterAndCliffs(scene);
     this.createVegetation(scene);
     this.createBanners(scene);
@@ -115,6 +124,8 @@ export class ArenaBuilder {
         void deltaSeconds;
       },
       setQuality: (quality) => this.setQuality(quality),
+      hitProp: (startX, startZ, endX, endZ, projectileRadius, hitPosition) =>
+        this.hitProp(startX, startZ, endX, endZ, projectileRadius, hitPosition),
       dispose: () => this.dispose(),
     };
   }
@@ -301,6 +312,58 @@ export class ArenaBuilder {
       brokenArch.rotation.z = side < 0 ? Math.PI : 0;
       brokenArch.rotation.y = Math.PI / 2;
       scene.add(brokenArch);
+    }
+  }
+
+  private createRuinDebris(scene: THREE.Scene): void {
+    const rubbleMaterial = this.textures.createMaterial('basalt');
+    const mossMaterial = this.textures.createMaterial('moss');
+    const rubbleGeometry = this.geometry(new THREE.IcosahedronGeometry(0.76, 1));
+    const positions = rubbleGeometry.getAttribute('position');
+    for (let index = 0; index < positions.count; index += 1) {
+      const x = positions.getX(index);
+      const y = positions.getY(index);
+      const z = positions.getZ(index);
+      const noise = Math.sin(x * 7.3 + z * 4.1) * 0.09 + Math.cos(y * 6.2 - x * 2.4) * 0.065;
+      positions.setXYZ(index, x * (1 + noise), y * (1 + noise * 0.7), z * (1 + noise));
+    }
+    rubbleGeometry.computeVertexNormals();
+
+    for (let index = 0; index < RUIN_OBSTACLES.length; index += 1) {
+      const obstacle = RUIN_OBSTACLES[index];
+      if (!obstacle) continue;
+      const ruin = new THREE.Group();
+      ruin.name = 'eldoria-visible-collision-rubble-' + obstacle.id;
+      const footing = new THREE.Mesh(
+        this.geometry(new THREE.CylinderGeometry(0.78, 0.98, 0.24, 8)),
+        rubbleMaterial,
+      );
+      footing.position.y = 0.12;
+      ruin.add(footing);
+
+      for (let shardIndex = 0; shardIndex < 4; shardIndex += 1) {
+        const angle = shardIndex * 2.399963 + index * 0.41;
+        const shard = new THREE.Mesh(rubbleGeometry, shardIndex % 2 === 0 ? rubbleMaterial : mossMaterial);
+        shard.scale.set(
+          0.58 + (shardIndex % 2) * 0.15,
+          0.55 + ((shardIndex + index) % 3) * 0.12,
+          0.6 + (shardIndex % 3) * 0.09,
+        );
+        shard.position.set(Math.cos(angle) * 0.28, 0.42 + (shardIndex % 2) * 0.12, Math.sin(angle) * 0.28);
+        shard.rotation.set(shardIndex * 0.23, angle, -0.17 + shardIndex * 0.11);
+        ruin.add(shard);
+      }
+
+      const rune = new THREE.Mesh(
+        this.geometry(new THREE.TorusGeometry(0.42, 0.025, 7, 36)),
+        this.basic({ color: 0x64c9ad, transparent: true, opacity: 0.54 }),
+      );
+      rune.rotation.x = Math.PI / 2;
+      rune.position.y = 0.28;
+      ruin.add(rune);
+      ruin.position.set(obstacle.x, 0, obstacle.z);
+      scene.add(ruin);
+      this.shadowCasters.push(ruin);
     }
   }
 
@@ -526,11 +589,46 @@ export class ArenaBuilder {
       const band = new THREE.Mesh(this.geometry(new THREE.TorusGeometry(0.36, 0.027, 7, 36)), glaze);
       band.position.y = 0.72;
       vessel.add(body, handle, band);
-      vessel.position.set(Math.cos(angle) * 10.8, 0.02, Math.sin(angle) * 10.8);
+      const x = Math.cos(angle) * 10.8;
+      const z = Math.sin(angle) * 10.8;
+      const scale = 0.74 + (index % 3) * 0.08;
+      vessel.position.set(x, 0.02, z);
       vessel.rotation.y = angle;
-      vessel.scale.setScalar(0.74 + (index % 3) * 0.08);
+      vessel.scale.setScalar(scale);
       scene.add(vessel);
+      this.breakableProps.push({ group: vessel, x, z, radius: 0.66 * scale, active: true });
     }
+  }
+
+  private hitProp(
+    startX: number,
+    startZ: number,
+    endX: number,
+    endZ: number,
+    projectileRadius: number,
+    hitPosition: THREE.Vector3,
+  ): boolean {
+    const segmentX = endX - startX;
+    const segmentZ = endZ - startZ;
+    const lengthSq = segmentX * segmentX + segmentZ * segmentZ;
+    for (let index = 0; index < this.breakableProps.length; index += 1) {
+      const prop = this.breakableProps[index];
+      if (!prop || !prop.active) continue;
+      const t = lengthSq > 1e-8
+        ? THREE.MathUtils.clamp(((prop.x - startX) * segmentX + (prop.z - startZ) * segmentZ) / lengthSq, 0, 1)
+        : 0;
+      const nearestX = startX + segmentX * t;
+      const nearestZ = startZ + segmentZ * t;
+      const dx = prop.x - nearestX;
+      const dz = prop.z - nearestZ;
+      const combinedRadius = prop.radius + projectileRadius;
+      if (dx * dx + dz * dz > combinedRadius * combinedRadius) continue;
+      prop.active = false;
+      prop.group.removeFromParent();
+      hitPosition.set(prop.x, 0.78, prop.z);
+      return true;
+    }
+    return false;
   }
 
   private createPortal(scene: THREE.Scene): void {
@@ -617,6 +715,7 @@ export class ArenaBuilder {
     this.windUniforms.length = 0;
     this.shadowCasters.length = 0;
     this.rotatingGroups.length = 0;
+    this.breakableProps.length = 0;
     this.grass = null;
   }
 }
