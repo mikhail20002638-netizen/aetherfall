@@ -10,6 +10,8 @@ export interface MetaAchievementView {
   title: string;
   description: string;
   reward: number;
+  progress: number;
+  target: number;
   unlocked: boolean;
 }
 

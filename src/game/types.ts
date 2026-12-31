@@ -22,6 +22,8 @@ export interface AchievementView {
   title: string;
   description: string;
   reward: number;
+  progress: number;
+  target: number;
   unlocked: boolean;
 }
 

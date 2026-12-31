@@ -337,6 +337,13 @@ function App() {
                       </div>
                       <strong>{achievement.title}</strong>
                       <p>{achievement.description}</p>
+                      <div className="achievement-progress-row">
+                        <span>ПРОГРЕСС</span>
+                        <b>{achievement.progress} / {achievement.target}</b>
+                      </div>
+                      <div className="achievement-progress-track">
+                        <span style={{ width: ((achievement.progress / achievement.target) * 100) + '%' }} />
+                      </div>
                       <small>НАГРАДА · +{achievement.reward} ПЕЧАТЕЙ</small>
                     </article>
                   ))}

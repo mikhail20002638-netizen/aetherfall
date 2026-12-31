@@ -459,6 +459,8 @@ test('MetaProgressionStore migrates version zero and clamps untrusted save value
   assert.equal(snapshot.upgrades.find((upgrade) => upgrade.id === 'spellcraft')?.rank, 1);
   assert.equal(snapshot.settings.soundEnabled, false);
   assert.equal(snapshot.achievements.find((entry) => entry.id === 'first-step')?.unlocked, true);
+  assert.equal(snapshot.achievements.find((entry) => entry.id === 'hunter')?.progress, 2);
+  assert.equal(snapshot.achievements.find((entry) => entry.id === 'hunter')?.target, 25);
   assert.equal(snapshot.settings.quality, 'medium');
   assert.equal(snapshot.settings.volume, 0.72);
   assert.equal(snapshot.codex.find((entry) => entry.id === 'stalker')?.discovered, true);
@@ -482,6 +484,7 @@ test('MetaProgressionStore unlocks persistent achievements and pays each reward 
   assert.equal(snapshot.totalBossKills, 1);
   assert.equal(snapshot.bestWave, 10);
   assert.equal(snapshot.achievements.find((entry) => entry.id === 'hunter')?.unlocked, true);
+  assert.equal(snapshot.achievements.find((entry) => entry.id === 'hunter')?.progress, 25);
   assert.equal(snapshot.achievements.find((entry) => entry.id === 'warden-slayer')?.unlocked, true);
   assert.equal(snapshot.achievements.find((entry) => entry.id === 'rift-explorer')?.unlocked, true);
   assert.equal(snapshot.achievements.find((entry) => entry.id === 'veteran')?.unlocked, false);

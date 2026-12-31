@@ -18,11 +18,11 @@ const VALID_CODEX_IDS = new Set(CODEX_ENTRIES.map((entry) => entry.id));
 const DEFAULT_UPGRADES = Object.freeze({ vitality: 0, reservoir: 0, spellcraft: 0 });
 
 const ACHIEVEMENTS = Object.freeze([
-  Object.freeze({ id: 'first-step', title: 'Первый осколок', description: 'Заверши свой первый забег.', reward: 8, test: (state) => state.completedRuns >= 1 }),
-  Object.freeze({ id: 'hunter', title: 'Охотник на сущности', description: 'Рассеяй 25 эфирных сущностей за все забеги.', reward: 10, test: (state) => state.totalKills >= 25 }),
-  Object.freeze({ id: 'warden-slayer', title: 'Победитель Стража', description: 'Одолей Стража разлома хотя бы один раз.', reward: 20, test: (state) => state.totalBossKills >= 1 }),
-  Object.freeze({ id: 'rift-explorer', title: 'За гранью десятой волны', description: 'Достигни десятой волны в одном забеге.', reward: 25, test: (state) => state.bestWave >= 10 }),
-  Object.freeze({ id: 'veteran', title: 'Ветеран разлома', description: 'Заверши пять забегов.', reward: 15, test: (state) => state.completedRuns >= 5 }),
+  Object.freeze({ id: 'first-step', title: 'Первый осколок', description: 'Заверши свой первый забег.', reward: 8, target: 1, progress: (state) => state.completedRuns, test: (state) => state.completedRuns >= 1 }),
+  Object.freeze({ id: 'hunter', title: 'Охотник на сущности', description: 'Рассеяй 25 эфирных сущностей за все забеги.', reward: 10, target: 25, progress: (state) => state.totalKills, test: (state) => state.totalKills >= 25 }),
+  Object.freeze({ id: 'warden-slayer', title: 'Победитель Стража', description: 'Одолей Стража разлома хотя бы один раз.', reward: 20, target: 1, progress: (state) => state.totalBossKills, test: (state) => state.totalBossKills >= 1 }),
+  Object.freeze({ id: 'rift-explorer', title: 'За гранью десятой волны', description: 'Достигни десятой волны в одном забеге.', reward: 25, target: 10, progress: (state) => state.bestWave, test: (state) => state.bestWave >= 10 }),
+  Object.freeze({ id: 'veteran', title: 'Ветеран разлома', description: 'Заверши пять забегов.', reward: 15, target: 5, progress: (state) => state.completedRuns, test: (state) => state.completedRuns >= 5 }),
 ]);
 const VALID_ACHIEVEMENT_IDS = new Set(ACHIEVEMENTS.map((entry) => entry.id));
 
@@ -81,6 +81,8 @@ export class MetaProgressionStore {
       title: achievement.title,
       description: achievement.description,
       reward: achievement.reward,
+      progress: Math.min(achievement.target, nonNegativeInteger(achievement.progress(this.state))),
+      target: achievement.target,
       unlocked: this.state.achievementUnlocked.includes(achievement.id),
     }));
     const codex = CODEX_ENTRIES.map((entry) => {
