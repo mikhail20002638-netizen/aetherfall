@@ -5,9 +5,28 @@ export class AudioManager {
     }
     this.contextFactory = contextFactory;
     this.context = null;
+    this.masterGain = null;
+    this.volume = 0.72;
     this.enabled = true;
     this.disposed = false;
     this.activeNodes = new Set();
+  }
+
+  setVolume(volume) {
+    if (this.disposed || !Number.isFinite(volume)) return;
+    this.volume = Math.max(0, Math.min(1, volume));
+    if (this.masterGain && this.context && this.context.state !== 'closed') {
+      this.masterGain.gain.setValueAtTime(this.volume, this.context.currentTime);
+    }
+  }
+
+  ensureMasterGain(context) {
+    if (this.masterGain) return this.masterGain;
+    const master = context.createGain();
+    master.gain.setValueAtTime(this.volume, context.currentTime);
+    master.connect(context.destination);
+    this.masterGain = master;
+    return master;
   }
 
   setEnabled(enabled) {
@@ -43,7 +62,7 @@ export class AudioManager {
       gain.gain.exponentialRampToValueAtTime(0.075, context.currentTime + 0.018);
       gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + duration);
       oscillator.connect(gain);
-      gain.connect(context.destination);
+      gain.connect(this.ensureMasterGain(context));
 
       const activeNode = { oscillator, gain };
       this.activeNodes.add(activeNode);
@@ -71,6 +90,8 @@ export class AudioManager {
       try { gain.disconnect(); } catch { /* A closed context may reject disconnection. */ }
     }
     this.activeNodes.clear();
+    this.masterGain?.disconnect();
+    this.masterGain = null;
     if (this.context && this.context.state !== 'closed') void this.context.close().catch(() => {});
     this.context = null;
   }
