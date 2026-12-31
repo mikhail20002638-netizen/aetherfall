@@ -13,6 +13,15 @@ import { InputSystem } from './systems/InputSystem.js';
 import { CollisionSystem } from './systems/CollisionSystem.js';
 import { MovementSystem } from './systems/MovementSystem.js';
 import { DamageSystem } from './systems/DamageSystem.js';
+import { CombatVfxSystem } from './combat/CombatVfxSystem.js';
+import { SoulSpiritSystem } from './combat/SoulSpiritSystem.js';
+import { CombatLoadout } from './combat/CombatLoadout.js';
+import { ElementalCombatSystem } from './combat/ElementalCombatSystem.js';
+import { ComboSystem } from './combat/ComboSystem.js';
+import { ChronoHistory } from './combat/ChronoHistory.js';
+import { MAGE_CLASS_BY_ID } from './combat/MageClassCatalog.js';
+import type { MageClassId, MageElementId } from './combat/MageClassCatalog.js';
+import type { RuneId, SpellSlotId } from './combat/RuneCatalog.js';
 import { EnemyAISystem, ENEMY_AI_PHASE } from './systems/EnemyAISystem.js';
 import type { EnemyAIState } from './systems/EnemyAISystem.js';
 import { ENEMY_ARCHETYPES } from './enemies/EnemyCatalog.js';
@@ -49,6 +58,10 @@ interface Projectile {
   damage: number;
   radius: number;
   attackToken: object | null;
+  element: MageElementId;
+  homingStrength: number;
+  lifeSteal: number;
+  pullRadius: number;
 }
 
 interface Particle {
@@ -73,6 +86,15 @@ export class GameEngine {
   private readonly projectilePrevious = new THREE.Vector3();
   private readonly propHitPosition = new THREE.Vector3();
   private readonly damageSystem = new DamageSystem();
+  private readonly combatLoadout = new CombatLoadout();
+  private readonly elementalCombat = new ElementalCombatSystem();
+  private readonly comboSystem = new ComboSystem();
+  private readonly chronoHistory = new ChronoHistory();
+  private readonly combatVfx: CombatVfxSystem;
+  private readonly soulSpirits: SoulSpiritSystem;
+  private readonly projectileElementMaterials: Readonly<Record<MageElementId, THREE.MeshBasicMaterial>>;
+  private readonly chronoRewindResult = { time: 0, x: 0, z: 0, health: 0 };
+  private readonly gamepadInput = { x: 0, z: 0, aimX: 0, aimZ: 0 };
   private readonly enemyAI = new EnemyAISystem();
   private readonly enemies: Enemy[] = [];
   private readonly projectiles: Projectile[] = [];
@@ -112,7 +134,7 @@ export class GameEngine {
   private readonly enemyGeometry: THREE.OctahedronGeometry;
   private readonly warningGeometry: THREE.RingGeometry;
   private readonly projectileGeometry: THREE.SphereGeometry;
-  private readonly particleGeometry: THREE.SphereGeometry;
+  private readonly particleGeometry: THREE.OctahedronGeometry;
   private phase: GamePhase = 'menu';
   private health = 100;
   private maxHealth = 100;
@@ -143,6 +165,9 @@ export class GameEngine {
   private dashTime = 0;
   private invulnerability = 0;
   private specialCooldown = 0;
+  private chronoCooldown = 0;
+  private pyromancerHeat = 0;
+  private overheatTimer = 0;
   private novaLife = 0;
   private gameTime = 0;
   private lastSnapshotAt = 0;
@@ -188,7 +213,7 @@ export class GameEngine {
     this.enemyGeometry = this.trackGeometry(new THREE.OctahedronGeometry(0.72, 0));
     this.warningGeometry = this.trackGeometry(new THREE.RingGeometry(0.92, 1, 64));
     this.projectileGeometry = this.trackGeometry(new THREE.SphereGeometry(0.17, 10, 10));
-    this.particleGeometry = this.trackGeometry(new THREE.SphereGeometry(0.055, 6, 6));
+    this.particleGeometry = this.trackGeometry(new THREE.OctahedronGeometry(0.085, 0));
 
     this.enemyMaterialA = this.makeStandard({
       color: 0x48244f,
@@ -208,6 +233,15 @@ export class GameEngine {
     this.warningMaterial = this.makeBasic({ color: 0xff5b83, transparent: true, opacity: 0.78, side: THREE.DoubleSide });
     this.projectileMaterial = this.makeBasic({ color: 0x8af6ff, transparent: true, opacity: 0.96 });
     this.particleMaterial = this.makeBasic({ color: 0x8af6ff, transparent: true, opacity: 0.9 });
+    this.projectileElementMaterials = {
+      fire: this.makeBasic({ color: 0xff7741, transparent: true, opacity: 0.98 }),
+      frost: this.makeBasic({ color: 0x8beaff, transparent: true, opacity: 0.98 }),
+      storm: this.makeBasic({ color: 0xc3a5ff, transparent: true, opacity: 0.98 }),
+      void: this.makeBasic({ color: 0xec8de0, transparent: true, opacity: 0.98 }),
+      time: this.makeBasic({ color: 0x9df0c2, transparent: true, opacity: 0.98 }),
+    };
+    this.combatVfx = new CombatVfxSystem(this.scene);
+    this.soulSpirits = new SoulSpiritSystem(this.scene, 2);
     this.createWorld();
     const wizardRig = this.createPlayer();
     this.player = wizardRig.root;
@@ -335,6 +369,14 @@ export class GameEngine {
     this.castCooldown = 0;
     this.dashCooldown = 0;
     this.specialCooldown = 0;
+    this.chronoCooldown = 0;
+    this.pyromancerHeat = 0;
+    this.overheatTimer = 0;
+    this.comboSystem.reset();
+    this.chronoHistory.clear();
+    this.elementalCombat.clear();
+    this.combatVfx.clear();
+    this.soulSpirits.clear();
     this.novaLife = 0;
     this.novaMesh.visible = false;
     this.dashTime = 0;
@@ -360,6 +402,33 @@ export class GameEngine {
     if (this.disposed || this.phase !== 'game-over') return;
     this.resetRunState();
     this.transitionPhase('menu');
+    this.emitSnapshot(true);
+  }
+
+  selectMageClass(classId: MageClassId): void {
+    if (this.phase !== 'menu') return;
+    if (!this.combatLoadout.selectClass(classId)) return;
+    this.applyMetaBonuses();
+    this.onSignal({ type: 'toast', text: 'Выбран маг: ' + MAGE_CLASS_BY_ID[classId].name, tone: 'success' });
+    this.emitSnapshot(true);
+  }
+
+  toggleRune(slot: SpellSlotId, runeId: RuneId): void {
+    if (this.phase !== 'menu') return;
+    const result = this.combatLoadout.toggleRune(slot, runeId);
+    if (!result.ok) {
+      this.onSignal({
+        type: 'toast',
+        text: result.reason === 'full' ? 'В этом заклинании уже заняты три ячейки рун.' : 'Неизвестная руна.',
+        tone: 'danger',
+      });
+      return;
+    }
+    this.onSignal({
+      type: 'toast',
+      text: result.reason === 'equipped' ? 'Руна установлена.' : 'Руна снята.',
+      tone: 'success',
+    });
     this.emitSnapshot(true);
   }
 
@@ -479,6 +548,10 @@ export class GameEngine {
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
     this.disposePostProcessing();
     this.audioManager.dispose();
+    this.combatVfx.dispose();
+    this.soulSpirits.dispose();
+    this.elementalCombat.clear();
+    this.chronoHistory.clear();
     this.modelLibrary.dispose();
     this.loadedWizardModel = null;
     this.wizardVisual?.dispose();
@@ -506,26 +579,75 @@ export class GameEngine {
     this.castCooldown = Math.max(0, this.castCooldown - delta);
     this.dashCooldown = Math.max(0, this.dashCooldown - delta);
     this.specialCooldown = Math.max(0, this.specialCooldown - delta);
+    this.chronoCooldown = Math.max(0, this.chronoCooldown - delta);
+    this.overheatTimer = Math.max(0, this.overheatTimer - delta);
+    if (this.combatLoadout.getClass().special === 'heat') {
+      this.pyromancerHeat = Math.max(0, this.pyromancerHeat - delta * 9.5);
+    }
+    this.comboSystem.update(delta);
     this.dashTime = Math.max(0, this.dashTime - delta);
     this.invulnerability = Math.max(0, this.invulnerability - delta);
     this.mana = Math.min(this.maxMana, this.mana + delta * this.manaRegeneration);
 
     this.updatePlayer(delta);
+    if (this.phase !== 'playing') {
+      this.emitSnapshot(true);
+      return;
+    }
+    this.updateElementalEffects(delta);
+    if (this.phase !== 'playing') {
+      this.emitSnapshot(true);
+      return;
+    }
+    this.soulSpirits.update(
+      delta,
+      this.gameTime,
+      this.player.position,
+      this.enemies,
+      this.combatLoadout.getClass().special === 'drain',
+      this.applySoulSpiritAttack,
+    );
+    if (this.phase !== 'playing') {
+      this.emitSnapshot(true);
+      return;
+    }
     this.updateEnemies(delta);
+    if (this.phase !== 'playing') {
+      this.emitSnapshot(true);
+      return;
+    }
     this.updateProjectiles(delta);
+    if (this.phase !== 'playing') {
+      this.emitSnapshot(true);
+      return;
+    }
     this.updateNova(delta);
     this.updateParticles(delta);
+    this.combatVfx.update(delta, this.gameTime);
     this.worldEnvironment?.update(this.gameTime, delta);
     this.wizardVisual?.update(delta, this.gameTime);
     this.loadedWizardModel?.update(delta);
     this.updateCamera(delta);
     this.updateWaveTimer(delta);
     this.animationController.update(delta, this.gameTime);
+    this.chronoHistory.record(this.gameTime, this.player.position.x, this.player.position.z, this.health);
     this.emitSnapshot();
   }
 
   private updatePlayer(delta: number): void {
-    this.input.readMovement(this.moveDirection);
+    const gamepad = typeof navigator !== 'undefined' ? navigator.getGamepads?.()[0] ?? null : null;
+    this.input.readGamepad(gamepad, this.gamepadInput);
+    this.input.readMovement(this.moveDirection, this.gamepadInput);
+    if (Math.hypot(this.gamepadInput.aimX, this.gamepadInput.aimZ) > 0.24) {
+      this.aimPoint.set(
+        this.player.position.x + this.gamepadInput.aimX * 10,
+        0,
+        this.player.position.z + this.gamepadInput.aimZ * 10,
+      );
+    }
+    if (this.input.consumeCastRequest()) this.cast();
+    if (this.input.consumeNovaRequest()) this.castNova();
+    if (this.input.consumeRewindRequest()) this.triggerChronoRewind();
     this.animationController.setLocomotion(this.moveDirection.lengthSq() > 0.001);
     this.loadedWizardModel?.play(this.moveDirection.lengthSq() > 0.001 ? 'run' : 'idle');
 
@@ -609,11 +731,15 @@ export class GameEngine {
           const targetDx = this.player.position.x - enemy.ai.attackTargetX;
           const targetDz = this.player.position.z - enemy.ai.attackTargetZ;
           const attackRadiusSq = enemy.ai.attackRadius * enemy.ai.attackRadius;
-          if (
-            targetDx * targetDx + targetDz * targetDz <= attackRadiusSq &&
-            this.invulnerability <= 0
-          ) {
+          const targetDistanceSq = targetDx * targetDx + targetDz * targetDz;
+          if (targetDistanceSq <= attackRadiusSq && this.invulnerability <= 0) {
             this.damagePlayer(enemy.ai.attackDamage);
+            if (this.phase !== 'playing') return;
+          } else if (
+            this.dashTime > 0 &&
+            targetDistanceSq <= (enemy.ai.attackRadius + 2.4) * (enemy.ai.attackRadius + 2.4)
+          ) {
+            this.comboSystem.registerDodge();
           }
         }
         this.playTone(enemy.archetype.id === 'warden' ? 95 : 150, 0.16, 'sawtooth');
@@ -623,11 +749,12 @@ export class GameEngine {
 
       if (enemy.ai.phase === ENEMY_AI_PHASE.APPROACH && distance > enemy.archetype.preferredDistance) {
         const inverse = distance > 0.001 ? 1 / distance : 0;
+        const elementalSpeed = this.elementalCombat.getMovementMultiplier(enemy, this.gameTime);
         this.movementSystem.moveCircle(
           enemy.group.position.x,
           enemy.group.position.z,
-          dx * inverse * enemy.archetype.speed * delta,
-          dz * inverse * enemy.archetype.speed * delta,
+          dx * inverse * enemy.archetype.speed * elementalSpeed * delta,
+          dz * inverse * enemy.archetype.speed * elementalSpeed * delta,
           enemy.archetype.colliderRadius,
           this.movementResult,
         );
@@ -641,8 +768,30 @@ export class GameEngine {
     for (const projectile of this.projectiles) {
       if (!projectile.active) continue;
       projectile.life -= delta;
+      if (projectile.homingStrength > 0) {
+        let nearest: Enemy | null = null;
+        let nearestDistanceSq = 100;
+        for (const candidate of this.enemies) {
+          const dx = candidate.group.position.x - projectile.mesh.position.x;
+          const dz = candidate.group.position.z - projectile.mesh.position.z;
+          const distanceSq = dx * dx + dz * dz;
+          if (distanceSq < nearestDistanceSq) {
+            nearestDistanceSq = distanceSq;
+            nearest = candidate;
+          }
+        }
+        if (nearest) {
+          this.tempVector.set(
+            nearest.group.position.x - projectile.mesh.position.x,
+            0,
+            nearest.group.position.z - projectile.mesh.position.z,
+          ).normalize().multiplyScalar(projectile.velocity.length());
+          projectile.velocity.lerp(this.tempVector, Math.min(1, projectile.homingStrength * delta));
+        }
+      }
       this.projectilePrevious.copy(projectile.mesh.position);
       projectile.mesh.position.addScaledVector(projectile.velocity, delta);
+      this.combatVfx.spawnTrail(projectile.mesh.position, projectile.element);
       projectile.mesh.rotation.x += delta * 5;
       projectile.mesh.rotation.y += delta * 7;
 
@@ -703,18 +852,28 @@ export class GameEngine {
         );
         if (!hit) continue;
 
+        const damageMultiplier = this.elementalCombat.getDamageTakenMultiplier(enemy, this.gameTime);
         const hitApplied = projectile.attackToken !== null &&
-          this.damageSystem.apply(enemy, projectile.damage, projectile.attackToken);
+          this.damageSystem.apply(enemy, projectile.damage * damageMultiplier, projectile.attackToken);
         projectile.active = false;
         projectile.attackToken = null;
         projectile.mesh.visible = false;
         if (hitApplied) {
+          this.comboSystem.registerHit();
+          this.applyElementalImpact(
+            enemy,
+            projectile.element,
+            projectile.damage,
+            projectile.lifeSteal,
+            projectile.pullRadius,
+            this.combatLoadout.getClass().chainTargets > 0,
+          );
           this.spawnBurst(enemy.group.position, 8);
           this.playTone(300, 0.055, 'sine');
-          if (enemy.health <= 0) this.defeatEnemy(index);
         }
         break;
       }
+      if (this.phase !== 'playing') return;
     }
   }
 
@@ -729,6 +888,8 @@ export class GameEngine {
       }
       particle.velocity.y -= delta * 2.1;
       particle.mesh.position.addScaledVector(particle.velocity, delta);
+      particle.mesh.rotation.x += delta * 4.7;
+      particle.mesh.rotation.z += delta * 3.2;
       particle.mesh.scale.setScalar(Math.max(0.025, particle.life / particle.maxLife) * 0.9);
     }
   }
@@ -963,69 +1124,133 @@ export class GameEngine {
   }
 
   private cast(): void {
-    if (this.phase !== 'playing' || this.castCooldown > 0 || this.mana < ETHER_BOLT.manaCost) return;
+    const mage = this.combatLoadout.getClass();
+    if (
+      this.phase !== 'playing' ||
+      this.castCooldown > 0 ||
+      this.mana < ETHER_BOLT.manaCost ||
+      (mage.special === 'heat' && this.overheatTimer > 0)
+    ) return;
+
     const direction = this.tempVector.subVectors(this.aimPoint, this.player.position).setY(0);
     if (direction.lengthSq() < 0.01) direction.set(0, 0, -1);
     direction.normalize();
+    const baseX = direction.x;
+    const baseZ = direction.z;
+    const modifiers = this.combatLoadout.getSpellModifiers('bolt');
+    const element = modifiers.elementOverride ?? mage.element;
+    const shotCount = 1 + modifiers.extraShots;
+    const heatMultiplier = mage.special === 'heat' ? 1 + this.pyromancerHeat / 420 : 1;
+    let fired = 0;
 
-    const projectile = this.projectiles.find((entry) => !entry.active);
-    if (!projectile) return;
-    projectile.active = true;
-    projectile.life = ETHER_BOLT.lifetimeSeconds;
-    projectile.damage = ETHER_BOLT.damage + this.boltDamageBonus;
-    projectile.radius = ETHER_BOLT.radius;
-    projectile.attackToken = this.damageSystem.createAttackToken();
-    projectile.velocity.copy(direction).multiplyScalar(ETHER_BOLT.speed);
-    projectile.mesh.position.set(
-      this.player.position.x + direction.x * 0.82,
-      1.12,
-      this.player.position.z + direction.z * 0.82,
-    );
-    projectile.mesh.visible = true;
-    projectile.mesh.scale.setScalar(1);
+    for (let shot = 0; shot < shotCount; shot += 1) {
+      const projectile = this.projectiles.find((entry) => !entry.active);
+      if (!projectile) break;
+      const angle = (shot - (shotCount - 1) / 2) * modifiers.spreadRadians;
+      const cosine = Math.cos(angle);
+      const sine = Math.sin(angle);
+      const dirX = baseX * cosine + baseZ * sine;
+      const dirZ = -baseX * sine + baseZ * cosine;
+      projectile.active = true;
+      projectile.life = ETHER_BOLT.lifetimeSeconds;
+      projectile.damage = (ETHER_BOLT.damage + this.boltDamageBonus) *
+        mage.damageMultiplier * heatMultiplier * modifiers.damageMultiplier *
+        this.comboSystem.getSnapshot().multiplier;
+      projectile.radius = ETHER_BOLT.radius * modifiers.radiusMultiplier;
+      projectile.element = element;
+      projectile.homingStrength = modifiers.homingStrength;
+      projectile.lifeSteal = mage.lifeSteal + modifiers.lifeSteal;
+      projectile.pullRadius = modifiers.pullRadius;
+      projectile.attackToken = this.damageSystem.createAttackToken();
+      projectile.velocity.set(dirX, 0, dirZ).multiplyScalar(ETHER_BOLT.speed * modifiers.speedMultiplier);
+      projectile.mesh.position.set(
+        this.player.position.x + dirX * 0.82,
+        1.12,
+        this.player.position.z + dirZ * 0.82,
+      );
+      projectile.mesh.material = this.projectileElementMaterials[element];
+      projectile.mesh.visible = true;
+      projectile.mesh.scale.setScalar(modifiers.radiusMultiplier);
+      fired += 1;
+    }
+    if (fired === 0) return;
+
     this.mana -= ETHER_BOLT.manaCost;
-    this.castCooldown = ETHER_BOLT.cooldownSeconds * this.cooldownMultiplier;
+    this.castCooldown = ETHER_BOLT.cooldownSeconds * this.cooldownMultiplier * modifiers.cooldownMultiplier;
+    if (mage.special === 'heat') {
+      this.pyromancerHeat = Math.min(100, this.pyromancerHeat + 22);
+      if (this.pyromancerHeat >= 100) {
+        this.pyromancerHeat = 54;
+        this.overheatTimer = 1.05;
+        this.onSignal({ type: 'toast', text: 'Перегрев! Эфир остывает — следующий импульс будет мощнее.', tone: 'danger' });
+      }
+    }
     this.animationController.trigger('cast');
     this.loadedWizardModel?.play('cast');
-    this.playTone(580, 0.11, 'sine');
+    this.playTone(mage.element === 'storm' ? 720 : mage.element === 'fire' ? 430 : 580, 0.11, 'sine');
     this.emitSnapshot();
   }
 
   private castNova(): void {
-    if (
-      this.phase !== 'playing' ||
-      this.specialCooldown > 0 ||
-      this.mana < AETHER_NOVA.manaCost
-    ) return;
+    const mage = this.combatLoadout.getClass();
+    if (this.phase !== 'playing' || this.specialCooldown > 0 || this.mana < AETHER_NOVA.manaCost) return;
 
+    const modifiers = this.combatLoadout.getSpellModifiers('nova');
+    const element = modifiers.elementOverride ?? mage.novaElement;
+    const radius = (AETHER_NOVA.radius + this.novaRadiusBonus) * modifiers.radiusMultiplier;
+    const damage = (AETHER_NOVA.damage + this.novaDamageBonus) * mage.damageMultiplier *
+      modifiers.damageMultiplier * this.comboSystem.getSnapshot().multiplier;
     this.mana -= AETHER_NOVA.manaCost;
-    this.specialCooldown = AETHER_NOVA.cooldownSeconds * this.cooldownMultiplier;
+    this.specialCooldown = AETHER_NOVA.cooldownSeconds * this.cooldownMultiplier * modifiers.cooldownMultiplier;
     this.novaLife = AETHER_NOVA.effectDurationSeconds;
     this.novaMesh.position.set(this.player.position.x, 0.075, this.player.position.z);
     this.novaMesh.scale.setScalar(0.35);
     this.novaMaterial.opacity = 0.84;
+    this.novaMaterial.color.copy(this.projectileElementMaterials[element].color);
     this.novaMesh.visible = true;
+    this.combatVfx.spawnImpact(this.player.position, element, 1.55);
 
     const attackToken = this.damageSystem.createAttackToken();
-    const novaRadius = AETHER_NOVA.radius + this.novaRadiusBonus;
-    const radiusSq = novaRadius * novaRadius;
+    const radiusSq = radius * radius;
     for (let index = this.enemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.enemies[index];
       if (!enemy) continue;
       const dx = enemy.group.position.x - this.player.position.x;
       const dz = enemy.group.position.z - this.player.position.z;
       if (dx * dx + dz * dz > radiusSq) continue;
-      if (!this.damageSystem.apply(enemy, AETHER_NOVA.damage + this.novaDamageBonus, attackToken)) continue;
+      const damageMultiplier = this.elementalCombat.getDamageTakenMultiplier(enemy, this.gameTime);
+      if (!this.damageSystem.apply(enemy, damage * damageMultiplier, attackToken)) continue;
+      this.comboSystem.registerHit();
+      this.applyElementalImpact(
+        enemy,
+        element,
+        damage,
+        mage.lifeSteal + modifiers.lifeSteal,
+        modifiers.pullRadius,
+        false,
+      );
       this.spawnBurst(enemy.group.position, 14);
-      if (enemy.health <= 0) this.defeatEnemy(index);
+      if (this.phase !== 'playing') break;
     }
 
+    if (this.phase !== 'playing') {
+      this.emitSnapshot(true);
+      return;
+    }
+    if (mage.special === 'heat') {
+      this.pyromancerHeat = Math.min(100, this.pyromancerHeat + 42);
+      if (this.pyromancerHeat >= 100) {
+        this.pyromancerHeat = 54;
+        this.overheatTimer = 1.05;
+        this.onSignal({ type: 'toast', text: 'Перегрев! Подожди, пока жар спадёт.', tone: 'danger' });
+      }
+    }
     this.animationController.trigger('cast');
     this.loadedWizardModel?.play('cast');
-    this.playTone(260, 0.28, 'sawtooth');
+    this.playTone(element === 'storm' ? 185 : element === 'fire' ? 240 : 260, 0.28, 'sawtooth');
     this.onSignal({
       type: 'toast',
-      text: 'Эфирный импульс рассеял ближайшие тени.',
+      text: mage.special === 'chain' ? 'Разряд бури разошёлся по арене.' : 'Эфирный импульс изменил стихию.',
       tone: 'success',
     });
     this.emitSnapshot(true);
@@ -1035,10 +1260,153 @@ export class GameEngine {
     if (this.novaLife <= 0) return;
     this.novaLife = Math.max(0, this.novaLife - delta);
     const progress = 1 - this.novaLife / AETHER_NOVA.effectDurationSeconds;
-    const targetScale = (AETHER_NOVA.radius + this.novaRadiusBonus) / 0.82;
+    const targetScale = (AETHER_NOVA.radius + this.novaRadiusBonus) *
+      this.combatLoadout.getSpellModifiers('nova').radiusMultiplier / 0.82;
     this.novaMesh.scale.setScalar(THREE.MathUtils.lerp(0.35, targetScale, progress));
     this.novaMaterial.opacity = 0.84 * (1 - progress);
     if (this.novaLife <= 0) this.novaMesh.visible = false;
+  }
+
+  private applyElementalImpact(
+    enemy: Enemy,
+    element: MageElementId,
+    baseDamage: number,
+    lifeSteal: number,
+    pullRadius: number,
+    allowChain: boolean,
+  ): void {
+    const reaction = this.elementalCombat.apply(enemy, element, this.gameTime);
+    this.combatVfx.spawnImpact(enemy.group.position, element, reaction ? 1.65 : 1);
+    if (reaction) {
+      this.combatVfx.spawnImpact(enemy.group.position, reaction.id === 'superconductor' ? 'storm' : element, 1.9);
+      const reactionDamage = reaction.damage * this.elementalCombat.getDamageTakenMultiplier(enemy, this.gameTime);
+      this.damageSystem.apply(enemy, reactionDamage, this.damageSystem.createAttackToken());
+      this.comboSystem.registerReaction();
+      if (reaction.stunSeconds > 0) this.enemyAI.stun(enemy.ai, reaction.stunSeconds);
+      this.onSignal({ type: 'toast', text: reaction.message, tone: 'success' });
+    }
+    if (lifeSteal > 0) {
+      this.health = Math.min(this.maxHealth, this.health + baseDamage * lifeSteal);
+    }
+    if (pullRadius > 0) this.pullNearbyEnemies(enemy.group.position.x, enemy.group.position.z, pullRadius);
+    if (reaction?.stunSeconds) enemy.warning.visible = false;
+    if (enemy.health <= 0) {
+      const currentIndex = this.enemies.indexOf(enemy);
+      if (currentIndex >= 0) this.defeatEnemy(currentIndex);
+    }
+    if (this.phase !== 'playing') return;
+    if (allowChain && element === 'storm') this.chainLightning(enemy, baseDamage);
+  }
+
+  private pullNearbyEnemies(originX: number, originZ: number, radius: number): void {
+    const radiusSq = radius * radius;
+    for (const enemy of this.enemies) {
+      const dx = originX - enemy.group.position.x;
+      const dz = originZ - enemy.group.position.z;
+      const distanceSq = dx * dx + dz * dz;
+      if (distanceSq <= 0.01 || distanceSq > radiusSq) continue;
+      const distance = Math.sqrt(distanceSq);
+      const step = Math.min(0.72, Math.max(0, distance - 0.72));
+      if (step <= 0) continue;
+      this.movementSystem.moveCircle(
+        enemy.group.position.x,
+        enemy.group.position.z,
+        (dx / distance) * step,
+        (dz / distance) * step,
+        enemy.archetype.colliderRadius,
+        this.movementResult,
+      );
+      enemy.group.position.x = this.movementResult.x;
+      enemy.group.position.z = this.movementResult.z;
+    }
+  }
+
+  private chainLightning(source: Enemy, baseDamage: number): void {
+    const mage = this.combatLoadout.getClass();
+    if (mage.chainTargets <= 0) return;
+    let target: Enemy | null = null;
+    let targetDistanceSq = 5.2 * 5.2;
+    for (const candidate of this.enemies) {
+      if (candidate === source) continue;
+      const dx = candidate.group.position.x - source.group.position.x;
+      const dz = candidate.group.position.z - source.group.position.z;
+      const distanceSq = dx * dx + dz * dz;
+      if (distanceSq < targetDistanceSq) {
+        targetDistanceSq = distanceSq;
+        target = candidate;
+      }
+    }
+    if (!target) return;
+    const chainedDamage = baseDamage * mage.chainDamageMultiplier *
+      this.elementalCombat.getDamageTakenMultiplier(target, this.gameTime);
+    if (!this.damageSystem.apply(target, chainedDamage, this.damageSystem.createAttackToken())) return;
+    this.combatVfx.spawnLightning(source.group.position, target.group.position, 'storm');
+    this.elementalCombat.apply(target, 'storm', this.gameTime);
+    this.comboSystem.registerHit();
+    this.spawnBurst(target.group.position, 9);
+    this.onSignal({ type: 'toast', text: 'Цепная дуга поразила соседнюю цель.', tone: 'info' });
+    if (target.health <= 0) {
+      const targetIndex = this.enemies.indexOf(target);
+      if (targetIndex >= 0) this.defeatEnemy(targetIndex);
+    }
+  }
+
+  private readonly applySoulSpiritAttack = (enemy: Enemy, origin: THREE.Vector3): boolean => {
+    if (!this.enemies.includes(enemy) || enemy.health <= 0) return true;
+    const mage = this.combatLoadout.getClass();
+    const damage = 11 * mage.damageMultiplier * this.comboSystem.getSnapshot().multiplier;
+    if (!this.damageSystem.apply(enemy, damage, this.damageSystem.createAttackToken())) return true;
+    this.elementalCombat.apply(enemy, 'void', this.gameTime);
+    this.combatVfx.spawnLightning(origin, enemy.group.position, 'void');
+    this.comboSystem.registerHit();
+    if (mage.lifeSteal > 0) {
+      this.health = Math.min(this.maxHealth, this.health + damage * mage.lifeSteal);
+    }
+    this.spawnBurst(enemy.group.position, 8);
+    if (enemy.health <= 0) {
+      const index = this.enemies.indexOf(enemy);
+      if (index >= 0) this.defeatEnemy(index);
+    }
+    return this.phase === 'playing';
+  };
+
+  private updateElementalEffects(delta: number): void {
+    for (let index = this.enemies.length - 1; index >= 0; index -= 1) {
+      const enemy = this.enemies[index];
+      if (!enemy) continue;
+      const damage = this.elementalCombat.tick(enemy, delta);
+      if (damage <= 0) continue;
+      const damageMultiplier = this.elementalCombat.getDamageTakenMultiplier(enemy, this.gameTime);
+      this.damageSystem.apply(enemy, damage * damageMultiplier, this.damageSystem.createAttackToken());
+      if (enemy.health <= 0) this.defeatEnemy(index);
+      if (this.phase !== 'playing') return;
+    }
+  }
+
+  private triggerChronoRewind(): void {
+    if (this.phase !== 'playing' || this.combatLoadout.getClass().special !== 'rewind' || this.chronoCooldown > 0) return;
+    if (!this.chronoHistory.read(3, this.gameTime, this.chronoRewindResult)) {
+      this.onSignal({ type: 'toast', text: 'Недостаточно временной истории — откат доступен через три секунды.', tone: 'info' });
+      return;
+    }
+    if (!this.movementSystem.findSafePosition(
+      this.chronoRewindResult.x,
+      this.chronoRewindResult.z,
+      PLAYER_COLLIDER_RADIUS,
+      this.movementResult,
+    )) {
+      this.onSignal({ type: 'toast', text: 'Точка прошлого перекрыта. Откат не сработал.', tone: 'danger' });
+      return;
+    }
+    this.player.position.set(this.movementResult.x, this.player.position.y, this.movementResult.z);
+    this.health = Math.max(this.health, Math.min(this.maxHealth, this.chronoRewindResult.health));
+    this.invulnerability = 0.5;
+    this.chronoCooldown = 12;
+    this.comboSystem.registerDodge();
+    this.spawnBurst(this.player.position, 22);
+    this.playTone(880, 0.24, 'sine');
+    this.onSignal({ type: 'toast', text: 'Время отмотано на три секунды.', tone: 'success' });
+    this.emitSnapshot(true);
   }
 
   private spawnBurst(position: THREE.Vector3, amount: number): void {
@@ -1068,11 +1436,23 @@ export class GameEngine {
   }
 
   private createPools(): void {
-    for (let index = 0; index < 24; index += 1) {
-      const mesh = new THREE.Mesh(this.projectileGeometry, this.projectileMaterial);
+    for (let index = 0; index < 64; index += 1) {
+      const mesh = new THREE.Mesh(this.projectileGeometry, this.projectileElementMaterials.fire);
       mesh.visible = false;
       this.scene.add(mesh);
-      this.projectiles.push({ mesh, velocity: new THREE.Vector3(), life: 0, active: false, damage: ETHER_BOLT.damage, radius: ETHER_BOLT.radius, attackToken: null });
+      this.projectiles.push({
+        mesh,
+        velocity: new THREE.Vector3(),
+        life: 0,
+        active: false,
+        damage: ETHER_BOLT.damage,
+        radius: ETHER_BOLT.radius,
+        attackToken: null,
+        element: 'fire',
+        homingStrength: 0,
+        lifeSteal: 0,
+        pullRadius: 0,
+      });
     }
     for (let index = 0; index < 72; index += 1) {
       const mesh = new THREE.Mesh(this.particleGeometry, this.particleMaterial);
@@ -1325,6 +1705,11 @@ export class GameEngine {
       if (!event.repeat) this.castNova();
       return;
     }
+    if (event.code === 'KeyQ' && this.phase === 'playing') {
+      event.preventDefault();
+      if (!event.repeat) this.triggerChronoRewind();
+      return;
+    }
     if (this.phase !== 'playing') return;
     this.input.keyDown(event.code, event.repeat);
   };
@@ -1356,15 +1741,28 @@ export class GameEngine {
       wave: this.wave,
       enemies: this.enemies.length,
       ...this.progression.getSnapshot(),
+      combat: {
+        ...this.combatLoadout.getSnapshot(),
+        element: this.combatLoadout.getClass().element,
+        novaElement: this.combatLoadout.getClass().novaElement,
+        heat: this.pyromancerHeat,
+        overheatSeconds: this.overheatTimer,
+        chronoCooldown: this.chronoCooldown,
+        combo: this.comboSystem.getSnapshot(),
+      },
       meta: this.metaProgression.getSnapshot(),
     });
   }
 
   private applyMetaBonuses(): void {
     const bonuses = this.metaProgression.getStartingBonuses();
-    this.maxHealth = 100 + bonuses.maxHealth;
-    this.maxMana = 100 + bonuses.maxMana;
+    const mage = this.combatLoadout.getClass();
+    this.maxHealth = 100 + bonuses.maxHealth + mage.healthBonus;
+    this.maxMana = 100 + bonuses.maxMana + mage.manaBonus;
     this.boltDamageBonus = bonuses.boltDamage;
+    this.manaRegeneration = 9.5 * mage.manaRegenerationMultiplier;
+    this.movementSpeed = 6.4 * mage.moveSpeedMultiplier;
+    this.cooldownMultiplier = mage.cooldownMultiplier;
     this.health = this.maxHealth;
     this.mana = this.maxMana;
   }

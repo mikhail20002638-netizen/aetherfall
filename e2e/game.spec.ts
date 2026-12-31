@@ -159,3 +159,72 @@ test('menu panels fit a narrow mobile viewport without horizontal overflow', asy
   expect(overflow).toBe(false);
   await expectNoPageErrors(page);
 });
+
+test('selects a mage, equips three runes, and carries the chosen combat identity into a run', async ({ page }) => {
+  await page.getByRole('button', { name: 'Маги и руны' }).click();
+  await expect(page.getByRole('heading', { name: 'Классы и руны' })).toBeVisible();
+  await expect(page.locator('.class-choice')).toHaveCount(5);
+
+  const frostMage = page.locator('.class-choice').filter({ hasText: 'Владыка Инея' });
+  await frostMage.click();
+  await expect(frostMage).toHaveAttribute('aria-pressed', 'true');
+
+  const boltSlot = page.locator('.rune-slot-panel').first();
+  await boltSlot.getByRole('button', { name: /Раздвоенная формула/ }).click();
+  await boltSlot.getByRole('button', { name: /Самонаведение/ }).click();
+  await boltSlot.getByRole('button', { name: /Вампирская грань/ }).click();
+  await expect(boltSlot.locator('.rune-slot-heading')).toContainText('3 / 3');
+  await expect(boltSlot.getByRole('button', { name: /Грави-ядро/ })).toBeDisabled();
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Маги и руны' }).click();
+  await expect(page.locator('.class-choice').filter({ hasText: 'Владыка Инея' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.rune-slot-panel').first().locator('.rune-slot-heading')).toContainText('3 / 3');
+  await page.getByRole('button', { name: 'Вернуться в главное меню' }).click();
+  await page.getByRole('button', { name: 'Войти в разлом' }).click();
+  await expect(page.locator('.combat-status-heading')).toContainText('Владыка Инея');
+  await expect(page.locator('.combo-rank')).toHaveText('D');
+  await page.waitForTimeout(250);
+  await expectNoPageErrors(page);
+});
+
+test('Chronomancer rewinds after a full three seconds of recorded simulation', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.getByRole('button', { name: 'Маги и руны' }).click();
+  const chronomancer = page.locator('.class-choice').filter({ hasText: 'Хрономант Времени' });
+  await chronomancer.click();
+  await expect(chronomancer).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Вернуться в главное меню' }).click();
+  await page.getByRole('button', { name: 'Войти в разлом' }).click();
+
+  await page.waitForTimeout(7_000);
+  await page.keyboard.press('q');
+  await expect(page.locator('.toast')).toContainText('Время отмотано на три секунды', { timeout: 5_000 });
+  await expectNoPageErrors(page);
+});
+
+test('mage and rune forge fits the three required desktop resolutions', async ({ page }) => {
+  for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 1440, height: 900 },
+    { width: 1920, height: 1080 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.getByRole('button', { name: 'Маги и руны' }).click();
+    const card = page.locator('.arsenal-card');
+    await expect(card).toBeVisible();
+    const bounds = await card.boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.y).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width);
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.height);
+    const dimensions = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      height: document.documentElement.scrollHeight,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(dimensions.width).toBeLessThanOrEqual(dimensions.clientWidth);
+    await page.getByRole('button', { name: 'Вернуться в главное меню' }).click();
+  }
+});

@@ -38,7 +38,17 @@ export class EnemyAISystem {
         !Number.isFinite(targetDistance) || targetDistance < 0) {
       throw new TypeError('EnemyAI update values must be finite and delta non-negative');
     }
-    if (state.phase === ENEMY_AI_PHASE.DEFEATED || state.phase === ENEMY_AI_PHASE.STUNNED) return null;
+    if (state.phase === ENEMY_AI_PHASE.DEFEATED) return null;
+    if (state.phase === ENEMY_AI_PHASE.STUNNED) {
+      state.timer = Math.max(0, state.timer - deltaSeconds);
+      if (state.timer <= TIMER_EPSILON) {
+        state.phase = ENEMY_AI_PHASE.APPROACH;
+        state.attackCooldown = Math.max(state.attackCooldown, 0.25);
+        state.hasAttackTarget = false;
+        return ENEMY_AI_PHASE.APPROACH;
+      }
+      return null;
+    }
 
     if (state.phase === ENEMY_AI_PHASE.APPROACH) {
       const remainingCooldown = state.attackCooldown - deltaSeconds;
@@ -104,6 +114,15 @@ export class EnemyAISystem {
     state.attackNumber = 0;
     state.hasAttackTarget = false;
     state.strikeResolved = false;
+  }
+
+  stun(state, durationSeconds) {
+    if (!state || state.phase === ENEMY_AI_PHASE.DEFEATED || !Number.isFinite(durationSeconds) || durationSeconds <= 0) return false;
+    state.phase = ENEMY_AI_PHASE.STUNNED;
+    state.timer = Math.max(state.timer, durationSeconds);
+    state.hasAttackTarget = false;
+    state.strikeResolved = true;
+    return true;
   }
 
   defeat(state) {

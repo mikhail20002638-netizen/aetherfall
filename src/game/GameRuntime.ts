@@ -3,6 +3,8 @@ import { GameBridge } from './runtime/GameBridge';
 import type { SignalListener, SnapshotListener } from './types';
 import type { UpgradeId } from './progression/UpgradeCatalog.js';
 import type { MetaUpgradeId, QualityLevel } from './types';
+import type { MageClassId } from './combat/MageClassCatalog.js';
+import type { RuneId, SpellSlotId } from './combat/RuneCatalog.js';
 
 /**
  * Public runtime facade. React receives events and immutable snapshots only;
@@ -38,6 +40,14 @@ export class GameRuntime {
 
   purchaseMetaUpgrade(upgradeId: MetaUpgradeId): void {
     this.engine.purchaseMetaUpgrade(upgradeId);
+  }
+
+  selectMageClass(classId: MageClassId): void {
+    this.engine.selectMageClass(classId);
+  }
+
+  toggleRune(slot: SpellSlotId, runeId: RuneId): void {
+    this.engine.toggleRune(slot, runeId);
   }
 
   setQuality(quality: QualityLevel): void {

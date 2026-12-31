@@ -967,3 +967,197 @@ button, a, input, select {
     grid-template-columns: 1fr !important;
   }
 }
+
+
+/* Part II: class and rune forge */
+.menu-secondary-actions {
+  flex-wrap: wrap;
+  max-width: min(720px, calc(100vw - 28px));
+}
+.combat-status-panel {
+  width: min(220px, 24vw);
+  min-width: 168px;
+  padding: 11px 13px;
+  border: 1px solid rgba(238, 199, 133, .26);
+  border-radius: 11px;
+  background: rgba(37, 32, 34, .78);
+  box-shadow: 0 12px 34px rgba(0,0,0,.16);
+  backdrop-filter: blur(14px);
+}
+.combat-status-heading,
+.combat-status-foot,
+.rune-slot-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.combat-status-heading > span {
+  overflow: hidden;
+  color: #f2dfbd;
+  font: 600 10px 'Cinzel', Georgia, serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.combo-rank {
+  color: #e3c17b;
+  font: 800 16px 'DM Mono', monospace;
+  text-shadow: 0 0 14px rgba(232, 183, 91, .35);
+}
+.combo-rank-s,
+.combo-rank-ss,
+.combo-rank-sss { color: #fff0a7; text-shadow: 0 0 18px rgba(255, 202, 92, .8); }
+.combo-meter {
+  height: 4px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: rgba(255, 227, 183, .13);
+}
+.combo-meter span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #c87953, #f3cb7c, #e8f4ce);
+  box-shadow: 0 0 10px rgba(255, 203, 121, .5);
+  transition: width .12s linear;
+}
+.combat-status-foot {
+  margin-top: 7px;
+  color: rgba(247, 225, 190, .7);
+  font: 7px 'DM Mono', monospace;
+  letter-spacing: .06em;
+}
+.arsenal-backdrop { padding: 18px; }
+.arsenal-card {
+  width: min(1120px, 100%);
+  max-height: min(94dvh, 930px);
+  align-items: stretch;
+  text-align: left;
+  padding: 26px;
+}
+.arsenal-card > .modal-emblem,
+.arsenal-card > .eyebrow,
+.arsenal-card > h2,
+.arsenal-card > .modal-copy { align-self: center; text-align: center; }
+.arsenal-card h2 { font-size: clamp(24px, 3.2vw, 32px); }
+.class-select-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 9px;
+  width: 100%;
+}
+.class-choice {
+  display: flex;
+  min-width: 0;
+  min-height: 205px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 13px 11px;
+  border: 1px solid rgba(238, 199, 133, .2);
+  border-radius: 11px;
+  background: rgba(255, 226, 182, .045);
+  color: #e9ddc9;
+  text-align: left;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+.class-choice:hover,
+.class-choice:focus-visible,
+.class-choice-selected {
+  border-color: rgba(247, 204, 126, .72);
+  background: rgba(231, 184, 104, .12);
+  outline: none;
+}
+.class-choice-selected { box-shadow: inset 0 0 0 1px rgba(255, 221, 160, .17), 0 0 20px rgba(232, 182, 101, .09); }
+.class-choice > strong { color: #fff0d4; font: 700 12px 'Cinzel', Georgia, serif; line-height: 1.35; }
+.class-choice > small { color: #d3b98e; font-size: 9px; line-height: 1.4; }
+.class-element { padding: 4px 6px; border-radius: 5px; background: rgba(255,255,255,.07); color: #e9d4a9; font: 8px 'DM Mono', monospace; }
+.class-element-fire { color: #ffad76; background: rgba(211, 93, 49, .15); }
+.class-element-frost { color: #a7eaff; background: rgba(64, 154, 197, .15); }
+.class-element-storm { color: #e2d0ff; background: rgba(128, 99, 202, .16); }
+.class-element-void { color: #e8a8dc; background: rgba(161, 67, 144, .16); }
+.class-element-time { color: #b7f1dc; background: rgba(79, 156, 129, .16); }
+.class-description { color: rgba(239, 223, 195, .73); font-size: 9px; line-height: 1.55; }
+.class-stats { margin-top: auto; color: #d8bc8a; font: 7px 'DM Mono', monospace; line-height: 1.5; }
+.rune-loadout-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+.rune-slot-panel {
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid rgba(238, 199, 133, .18);
+  border-radius: 11px;
+  background: rgba(16, 24, 31, .46);
+}
+.rune-slot-heading strong { color: #f1dfbf; font: 700 9px 'DM Mono', monospace; letter-spacing: .06em; }
+.rune-slot-heading span { flex: 0 0 auto; color: #e6c27c; font: 10px 'DM Mono', monospace; }
+.rune-slot-selected { min-height: 28px; margin: 8px 0 10px; color: #c9b797; font-size: 9px; line-height: 1.5; }
+.rune-choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.rune-choice {
+  display: flex;
+  min-width: 0;
+  min-height: 82px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 9px;
+  border: 1px solid rgba(217, 189, 142, .14);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .035);
+  color: #e6dbc9;
+  text-align: left;
+  cursor: pointer;
+}
+.rune-choice:hover,
+.rune-choice:focus-visible,
+.rune-choice-equipped { border-color: rgba(231, 195, 126, .6); background: rgba(218, 172, 99, .1); outline: none; }
+.rune-choice:disabled { opacity: .43; cursor: not-allowed; }
+.rune-choice strong { color: #f6e8cd; font-size: 10px; line-height: 1.3; }
+.rune-choice span { color: rgba(226, 214, 193, .7); font-size: 8px; line-height: 1.5; }
+.rune-choice small { margin-top: auto; color: #dfbd7d; font: 7px 'DM Mono', monospace; }
+.arsenal-card > .text-button { align-self: center; }
+@media (max-width: 920px) {
+  .class-select-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .class-choice { min-height: 170px; }
+  .combat-status-panel { min-width: 145px; width: 175px; }
+}
+@media (max-width: 720px) {
+  .combat-status-panel { display: none; }
+  .arsenal-card { max-height: calc(100dvh - 20px); padding: 20px 14px; }
+  .class-select-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .class-choice { min-height: 150px; }
+  .rune-loadout-grid { grid-template-columns: 1fr; }
+  .rune-choice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .menu-secondary-actions { justify-content: center; }
+  .secondary-button { min-height: 34px; }
+}
+@media (max-width: 420px) {
+  .class-select-grid { grid-template-columns: 1fr; }
+  .class-choice { min-height: 0; }
+  .class-description { font-size: 9px; }
+  .rune-choice-grid { grid-template-columns: 1fr; }
+  .menu-secondary-actions { max-width: calc(100vw - 28px); }
+}
+
+
+/* Keep the title menu fully inside narrow viewports after the five-class forge was added. */
+@media (max-width: 880px) {
+  .intro-screen {
+    left: 50%;
+    width: min(660px, calc(100% - 36px));
+    transform: translate(-50%, -50%);
+  }
+}
+@media (max-width: 720px) {
+  .intro-screen {
+    left: 14px;
+    width: calc(100% - 28px);
+    transform: translateY(-50%);
+  }
+}

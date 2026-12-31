@@ -3,7 +3,7 @@ const path = require('node:path');
 
 const SAVE_VERSION = 1;
 const MAX_SAVE_BYTES = 1024 * 1024;
-const ALLOWED_KEYS = new Set(['aetherfall-meta', 'aetherfall-best']);
+const ALLOWED_KEYS = new Set(['aetherfall-meta', 'aetherfall-best', 'aetherfall-combat-loadout']);
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);

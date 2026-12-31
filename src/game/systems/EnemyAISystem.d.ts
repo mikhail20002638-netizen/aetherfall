@@ -28,5 +28,6 @@ export declare class EnemyAISystem {
   createState(archetype: Readonly<EnemyArchetype>, initialCooldown?: number): EnemyAIState;
   update(state: EnemyAIState, deltaSeconds: number, targetDistance: number): EnemyAIPhase | null;
   reset(state: EnemyAIState, initialCooldown?: number): void;
+  stun(state: EnemyAIState, durationSeconds: number): boolean;
   defeat(state: EnemyAIState): void;
 }

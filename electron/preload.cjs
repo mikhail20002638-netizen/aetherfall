@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const allowedStorageKeys = new Set(['aetherfall-meta', 'aetherfall-best']);
+const allowedStorageKeys = new Set(['aetherfall-meta', 'aetherfall-best', 'aetherfall-combat-loadout']);
 
 const storage = Object.freeze({
   getItem(key) {

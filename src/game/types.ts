@@ -1,4 +1,7 @@
 import type { UpgradeId } from './progression/UpgradeCatalog.js';
+import type { MageClassId, MageElementId } from './combat/MageClassCatalog.js';
+import type { RuneId } from './combat/RuneCatalog.js';
+import type { ComboSnapshot } from './combat/ComboSystem.js';
 
 export type GamePhase = 'menu' | 'playing' | 'paused' | 'upgrade' | 'game-over';
 
@@ -71,6 +74,17 @@ export interface GameSnapshot {
   bestScore: number;
   wave: number;
   enemies: number;
+  combat: {
+    classId: MageClassId;
+    element: MageElementId;
+    novaElement: MageElementId;
+    heat: number;
+    overheatSeconds: number;
+    chronoCooldown: number;
+    combo: ComboSnapshot;
+    boltRunes: readonly RuneId[];
+    novaRunes: readonly RuneId[];
+  };
 }
 
 export interface GameSignal {

@@ -44,12 +44,22 @@ test('desktop save store persists allowlisted keys in save.json', (t) => {
 
   assert.deepEqual(harness.invoke('storage:set-item', 'aetherfall-meta', JSON.stringify({ version: 2, sigils: 12 })), { ok: true });
   assert.deepEqual(harness.invoke('storage:set-item', 'aetherfall-best', JSON.stringify(340)), { ok: true });
+  assert.deepEqual(harness.invoke('storage:set-item', 'aetherfall-combat-loadout', JSON.stringify({
+    version: 1,
+    classId: 'chronomancer',
+    runes: { bolt: ['seeking-glyph'], nova: ['gravity-core'] },
+  })), { ok: true });
   assert.equal(harness.invoke('storage:get-item', 'aetherfall-meta'), JSON.stringify({ version: 2, sigils: 12 }));
   assert.equal(harness.invoke('storage:get-item', 'aetherfall-best'), '340');
+  assert.equal(JSON.parse(harness.invoke('storage:get-item', 'aetherfall-combat-loadout')).classId, 'chronomancer');
 
   const saved = JSON.parse(fs.readFileSync(path.join(directory, 'save.json'), 'utf8'));
   assert.equal(saved.version, 1);
-  assert.deepEqual(Object.keys(saved.values).sort(), ['aetherfall-best', 'aetherfall-meta']);
+  assert.deepEqual(Object.keys(saved.values).sort(), [
+    'aetherfall-best',
+    'aetherfall-combat-loadout',
+    'aetherfall-meta',
+  ]);
 });
 
 test('desktop save store removes a key without merging the deleted key back in', (t) => {

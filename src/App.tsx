@@ -23,6 +23,10 @@ import type { GamePhase, GameSignal, GameSnapshot } from './game/types';
 import { ru } from './game/locale';
 import type { UpgradeId } from './game/progression/UpgradeCatalog.js';
 import type { MetaUpgradeId, QualityLevel } from './game/types';
+import { MAGE_CLASSES } from './game/combat/MageClassCatalog.js';
+import { RUNE_CATALOG, RUNE_SLOT_LIMIT } from './game/combat/RuneCatalog.js';
+import type { MageClassId } from './game/combat/MageClassCatalog.js';
+import type { RuneId, SpellSlotId } from './game/combat/RuneCatalog.js';
 
 const initialSnapshot: GameSnapshot = {
   level: 1,
@@ -40,6 +44,17 @@ const initialSnapshot: GameSnapshot = {
   bestScore: 0,
   wave: 0,
   enemies: 0,
+  combat: {
+    classId: 'pyromancer',
+    element: 'fire',
+    novaElement: 'frost',
+    heat: 0,
+    overheatSeconds: 0,
+    chronoCooldown: 0,
+    combo: { score: 0, rank: 'D', multiplier: 1, timeRemaining: 0, lastAction: 'none' },
+    boltRunes: [],
+    novaRunes: [],
+  },
   meta: {
     sigils: 0,
     bestScore: 0,
@@ -67,7 +82,7 @@ function App() {
   const [volume, setVolume] = useState(0.72);
   const [signal, setSignal] = useState<GameSignal | null>(null);
   const [engineError, setEngineError] = useState<string | null>(null);
-  const [menuPanel, setMenuPanel] = useState<'shop' | 'codex' | 'settings' | 'achievements' | null>(null);
+  const [menuPanel, setMenuPanel] = useState<'shop' | 'codex' | 'settings' | 'achievements' | 'arsenal' | null>(null);
   const [desktopFullscreen, setDesktopFullscreen] = useState(false);
   const [desktopResolution, setDesktopResolution] = useState('1600x900');
   const toastTimerRef = useRef<number | null>(null);
@@ -146,6 +161,8 @@ function App() {
   };
   const chooseUpgrade = (id: UpgradeId) => engineRef.current?.chooseUpgrade(id);
   const purchaseMetaUpgrade = (id: MetaUpgradeId) => engineRef.current?.purchaseMetaUpgrade(id);
+  const selectMageClass = (id: MageClassId) => engineRef.current?.selectMageClass(id);
+  const toggleRune = (slot: SpellSlotId, id: RuneId) => engineRef.current?.toggleRune(slot, id);
   const changeQuality = (value: QualityLevel) => {
     setQuality(value);
     engineRef.current?.setQuality(value);
@@ -270,6 +287,18 @@ function App() {
                   </div>
                 </div>
               </div>
+              <div className="combat-status-panel" aria-label="Боевой стиль">
+                <div className="combat-status-heading">
+                  <span>{MAGE_CLASSES.find((mage) => mage.id === snapshot.combat.classId)?.name ?? 'Маг'}</span>
+                  <strong className={'combo-rank combo-rank-' + snapshot.combat.combo.rank.toLowerCase()}>{snapshot.combat.combo.rank}</strong>
+                </div>
+                <div className="combo-meter"><span style={{ width: Math.min(100, snapshot.combat.combo.score / 1580 * 100) + '%' }} /></div>
+                <div className="combat-status-foot">
+                  <span>КОМБО ×{snapshot.combat.combo.multiplier.toFixed(2)}</span>
+                  {snapshot.combat.classId === 'pyromancer' && <span>ЖАР {Math.round(snapshot.combat.heat)}%</span>}
+                  {snapshot.combat.classId === 'chronomancer' && <span>Q {snapshot.combat.chronoCooldown > 0 ? snapshot.combat.chronoCooldown.toFixed(1) + 'с' : 'ГОТОВО'}</span>}
+                </div>
+              </div>
               <div className="record-panel">
                 <span><Trophy size={13} /> ЛУЧШИЙ РЕЗУЛЬТАТ</span>
                 <strong>{snapshot.bestScore.toLocaleString('ru-RU')}</strong>
@@ -293,6 +322,9 @@ function App() {
                 <ChevronRight className="button-arrow" size={17} />
               </button>
               <div className="menu-secondary-actions">
+                <button className="secondary-button" onClick={() => setMenuPanel('arsenal')}>
+                  <WandSparkles size={14} /> Маги и руны
+                </button>
                 <button className="secondary-button" onClick={() => setMenuPanel('shop')}>
                   <Sparkles size={14} /> Лавка Хранителя
                 </button>
@@ -307,6 +339,74 @@ function App() {
                 </button>
               </div>
               <p className="intro-footnote"><Moon size={12} /> ОДНА ИСКРА МОЖЕТ ИЗМЕНИТЬ ХОД ВЕЧНОСТИ</p>
+            </section>
+          )}
+
+          {phase === 'menu' && menuPanel === 'arsenal' && (
+            <section className="modal-backdrop meta-backdrop arsenal-backdrop">
+              <div className="modal-card meta-library-card arsenal-card">
+                <div className="modal-emblem"><WandSparkles size={22} /></div>
+                <p className="eyebrow">АРХИВ ПЯТИ ПУТЕЙ ЭФИРА</p>
+                <h2>Классы и руны</h2>
+                <p className="modal-copy">Выбери школу магии и собери формулу для двух активных заклинаний. В каждом слоте помещается до {RUNE_SLOT_LIMIT} рун.</p>
+                <div className="class-select-grid">
+                  {MAGE_CLASSES.map((mage) => (
+                    <button
+                      key={mage.id}
+                      type="button"
+                      className={'class-choice' + (snapshot.combat.classId === mage.id ? ' class-choice-selected' : '')}
+                      aria-pressed={snapshot.combat.classId === mage.id}
+                      onClick={() => selectMageClass(mage.id)}
+                    >
+                      <span className={'class-element class-element-' + mage.element}>{mage.element.toUpperCase()}</span>
+                      <strong>{mage.name}</strong>
+                      <small>{mage.role}</small>
+                      <span className="class-description">{mage.description}</span>
+                      <span className="class-stats">УРОН ×{mage.damageMultiplier.toFixed(2)} · ПЕРЕЗАРЯДКА ×{mage.cooldownMultiplier.toFixed(2)}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="rune-loadout-grid">
+                  {([
+                    { slot: 'bolt' as const, title: 'ЛКМ / SPACE · ЭФИРНЫЙ СНАРЯД', selected: snapshot.combat.boltRunes },
+                    { slot: 'nova' as const, title: 'ПКМ / E · ЭФИРНЫЙ ИМПУЛЬС', selected: snapshot.combat.novaRunes },
+                  ]).map(({ slot, title, selected }) => (
+                    <section className="rune-slot-panel" key={slot}>
+                      <div className="rune-slot-heading">
+                        <strong>{title}</strong>
+                        <span>{selected.length} / {RUNE_SLOT_LIMIT}</span>
+                      </div>
+                      <div className="rune-slot-selected">
+                        {selected.length === 0 ? 'Пусто · выбери руны ниже' : selected.map((id) => RUNE_CATALOG.find((rune) => rune.id === id)?.name ?? id).join(' · ')}
+                      </div>
+                      <div className="rune-choice-grid">
+                        {RUNE_CATALOG.map((rune) => {
+                          const equipped = selected.includes(rune.id);
+                          const hasTransmutation = selected.some((id) =>
+                            id !== rune.id && Boolean(RUNE_CATALOG.find((entry) => entry.id === id)?.effects.elementOverride)
+                          );
+                          const replacesTransmutation = Boolean(rune.effects.elementOverride) && hasTransmutation;
+                          return (
+                            <button
+                              key={rune.id}
+                              type="button"
+                              className={'rune-choice' + (equipped ? ' rune-choice-equipped' : '')}
+                              aria-pressed={equipped}
+                              disabled={!equipped && selected.length >= RUNE_SLOT_LIMIT && !replacesTransmutation}
+                              onClick={() => toggleRune(slot, rune.id)}
+                            >
+                              <strong>{rune.name}</strong>
+                              <span>{rune.description}</span>
+                              <small>{equipped ? 'УСТАНОВЛЕНА · НАЖМИ, ЧТОБЫ СНЯТЬ' : 'УСТАНОВИТЬ В СЛОТ'}</small>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+                <button className="text-button" onClick={() => setMenuPanel(null)}>Вернуться в главное меню</button>
+              </div>
             </section>
           )}
 
@@ -500,6 +600,18 @@ function App() {
                 <span className="keycap wide-key">SHIFT</span>
                 <span className="hint-label">{ru.dash}</span>
               </div>
+              {snapshot.combat.classId === 'chronomancer' && (
+                <div className="hint-pill">
+                  <span className="keycap">Q</span>
+                  <span className="hint-label">Перемотка · {snapshot.combat.chronoCooldown > 0 ? snapshot.combat.chronoCooldown.toFixed(1) + 'с' : 'готово'}</span>
+                </div>
+              )}
+              {snapshot.combat.classId === 'pyromancer' && (
+                <div className="hint-pill">
+                  <span className="keycap">ЖАР</span>
+                  <span className="hint-label">{Math.round(snapshot.combat.heat)}%</span>
+                </div>
+              )}
               <div className="hint-pill pause-hint">
                 <span className="keycap">ESC</span>
                 <span className="hint-label">{ru.pauseHint}</span>
