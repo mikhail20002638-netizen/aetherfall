@@ -289,6 +289,7 @@ export class GameEngine {
   }
 
   private resetRunState(): void {
+    this.worldEnvironment?.resetProps();
     for (const enemy of this.enemies) {
       this.scene.remove(enemy.group);
       this.scene.remove(enemy.warning);
@@ -676,6 +677,10 @@ export class GameEngine {
         projectile.mesh.visible = false;
         this.spawnBurst(this.propHitPosition, 16);
         this.score += 12;
+        if (this.score > this.bestScore) {
+          this.bestScore = this.score;
+          this.writeBestScore();
+        }
         this.mana = Math.min(this.maxMana, this.mana + 3);
         this.playTone(820, 0.07, 'triangle');
         this.emitSnapshot();
