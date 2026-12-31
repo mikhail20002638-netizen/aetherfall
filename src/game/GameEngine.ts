@@ -720,11 +720,7 @@ export class GameEngine {
     const capMaterial = this.makeStandard({ color: 0x32435c, roughness: 0.45, metalness: 0.62 });
     const columnGlow = this.makeBasic({ color: 0x4acfe2, transparent: true, opacity: 0.52 });
 
-    for (let index = 0; index < 8; index += 1) {
-      const angle = (Math.PI * 2 * index) / 8 + Math.PI / 8;
-      const radius = 17.8;
-      const x = Math.cos(angle) * radius;
-      const z = Math.sin(angle) * radius;
+    for (const obstacle of PILLAR_OBSTACLES) {
       const pillar = new THREE.Group();
       const body = new THREE.Mesh(pillarGeometry, pillarMaterial);
       body.position.y = 1.55;
@@ -736,8 +732,32 @@ export class GameEngine {
       band.scale.setScalar(0.53);
       band.position.y = 2.48;
       pillar.add(body, cap, foot, band);
-      pillar.position.set(x, 0, z);
+      pillar.position.set(obstacle.x, 0, obstacle.z);
       this.scene.add(pillar);
+    }
+
+    // Ancient rubble uses the same obstacle coordinates as the physics system.
+    const ruinGeometry = this.trackGeometry(new THREE.DodecahedronGeometry(0.88, 0));
+    const ruinMaterial = this.makeStandard({
+      color: 0x263246,
+      roughness: 0.88,
+      metalness: 0.16,
+      emissive: 0x101b2d,
+      emissiveIntensity: 0.42,
+    });
+    const ruinAccent = this.makeBasic({ color: 0x4abacb, transparent: true, opacity: 0.42 });
+    for (const obstacle of RUIN_OBSTACLES) {
+      const ruin = new THREE.Group();
+      const mass = new THREE.Mesh(ruinGeometry, ruinMaterial);
+      mass.scale.set(1.05, 0.78, 0.9);
+      mass.position.y = 0.42;
+      mass.rotation.set(0.16, obstacle.x * 0.03 + obstacle.z * 0.02, 0.22);
+      const shard = new THREE.Mesh(this.relicGeometry, ruinAccent);
+      shard.scale.set(0.48, 0.82, 0.48);
+      shard.position.set(0.34, 1.02, -0.18);
+      ruin.add(mass, shard);
+      ruin.position.set(obstacle.x, 0, obstacle.z);
+      this.scene.add(ruin);
     }
 
     for (let index = 0; index < 14; index += 1) {
