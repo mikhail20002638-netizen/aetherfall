@@ -1,5 +1,5 @@
 const STORAGE_KEY = 'aetherfall-meta';
-const STORAGE_VERSION = 1;
+const STORAGE_VERSION = 2;
 
 const META_UPGRADES = Object.freeze([
   Object.freeze({ id: 'vitality', title: 'Жизненный источник', description: 'Постоянно увеличивает начальный запас здоровья на 10.', costs: Object.freeze([8, 14, 22]) }),
@@ -17,6 +17,15 @@ const CODEX_ENTRIES = Object.freeze([
 const VALID_CODEX_IDS = new Set(CODEX_ENTRIES.map((entry) => entry.id));
 const DEFAULT_UPGRADES = Object.freeze({ vitality: 0, reservoir: 0, spellcraft: 0 });
 
+const ACHIEVEMENTS = Object.freeze([
+  Object.freeze({ id: 'first-step', title: 'Первый осколок', description: 'Заверши свой первый забег.', reward: 8, test: (state) => state.completedRuns >= 1 }),
+  Object.freeze({ id: 'hunter', title: 'Охотник на сущности', description: 'Рассеяй 25 эфирных сущностей за все забеги.', reward: 10, test: (state) => state.totalKills >= 25 }),
+  Object.freeze({ id: 'warden-slayer', title: 'Победитель Стража', description: 'Одолей Стража разлома хотя бы один раз.', reward: 20, test: (state) => state.totalBossKills >= 1 }),
+  Object.freeze({ id: 'rift-explorer', title: 'За гранью десятой волны', description: 'Достигни десятой волны в одном забеге.', reward: 25, test: (state) => state.bestWave >= 10 }),
+  Object.freeze({ id: 'veteran', title: 'Ветеран разлома', description: 'Заверши пять забегов.', reward: 15, test: (state) => state.completedRuns >= 5 }),
+]);
+const VALID_ACHIEVEMENT_IDS = new Set(ACHIEVEMENTS.map((entry) => entry.id));
+
 function nonNegativeInteger(value, fallback = 0) {
   if (!Number.isFinite(value)) return fallback;
   return Math.max(0, Math.min(1_000_000_000, Math.floor(value)));
@@ -33,6 +42,9 @@ function createDefaultState() {
     bestScore: 0,
     completedRuns: 0,
     totalKills: 0,
+    totalBossKills: 0,
+    bestWave: 0,
+    achievementUnlocked: [],
     upgrades: { ...DEFAULT_UPGRADES },
     codexUnlocked: ['ether-bolt', 'aether-nova'],
     settings: { soundEnabled: true, quality: 'medium', volume: 0.72 },
@@ -64,6 +76,13 @@ export class MetaProgressionStore {
         nextCost: definition.costs[rank] ?? null,
       };
     });
+    const achievements = ACHIEVEMENTS.map((achievement) => ({
+      id: achievement.id,
+      title: achievement.title,
+      description: achievement.description,
+      reward: achievement.reward,
+      unlocked: this.state.achievementUnlocked.includes(achievement.id),
+    }));
     const codex = CODEX_ENTRIES.map((entry) => {
       const discovered = this.state.codexUnlocked.includes(entry.id);
       return {
@@ -79,6 +98,9 @@ export class MetaProgressionStore {
       bestScore: this.state.bestScore,
       completedRuns: this.state.completedRuns,
       totalKills: this.state.totalKills,
+      totalBossKills: this.state.totalBossKills,
+      bestWave: this.state.bestWave,
+      achievements,
       settings: { ...this.state.settings },
       upgrades,
       codex,
@@ -106,14 +128,25 @@ export class MetaProgressionStore {
     return { ok: true, reason: 'purchased' };
   }
 
-  recordRun({ score = 0, kills = 0, wave = 0 } = {}) {
+  recordRun({ score = 0, kills = 0, bossKills = 0, wave = 0 } = {}) {
     const safeScore = nonNegativeInteger(score);
     const safeKills = nonNegativeInteger(kills);
+    const safeBossKills = nonNegativeInteger(bossKills);
     const safeWave = nonNegativeInteger(wave);
-    const reward = Math.floor(safeKills / 2) + Math.floor(Math.max(0, safeWave - 1) / 2);
+    let reward = Math.floor(safeKills / 2) + Math.floor(Math.max(0, safeWave - 1) / 2);
+
     this.state.bestScore = Math.max(this.state.bestScore, safeScore);
     this.state.completedRuns += 1;
     this.state.totalKills += safeKills;
+    this.state.totalBossKills += safeBossKills;
+    this.state.bestWave = Math.max(this.state.bestWave, safeWave);
+
+    for (const achievement of ACHIEVEMENTS) {
+      if (this.state.achievementUnlocked.includes(achievement.id) || !achievement.test(this.state)) continue;
+      this.state.achievementUnlocked.push(achievement.id);
+      reward += achievement.reward;
+    }
+
     this.state.sigils += reward;
     this.persist();
     return reward;
@@ -165,7 +198,7 @@ export class MetaProgressionStore {
       }
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fallback;
-      if (parsed.version !== 0 && parsed.version !== STORAGE_VERSION) return fallback;
+      if (parsed.version !== 0 && parsed.version !== 1 && parsed.version !== STORAGE_VERSION) return fallback;
       const sourceUpgrades = parsed.upgrades && typeof parsed.upgrades === 'object' ? parsed.upgrades : {};
       const sourceSettings = parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {};
       const sourceCodex = Array.isArray(parsed.codexUnlocked) ? parsed.codexUnlocked : [];
@@ -175,6 +208,12 @@ export class MetaProgressionStore {
         bestScore: nonNegativeInteger(parsed.bestScore),
         completedRuns: nonNegativeInteger(parsed.completedRuns),
         totalKills: nonNegativeInteger(parsed.totalKills),
+        totalBossKills: nonNegativeInteger(parsed.totalBossKills),
+        bestWave: nonNegativeInteger(parsed.bestWave),
+        achievementUnlocked: [...new Set(
+          (Array.isArray(parsed.achievementUnlocked) ? parsed.achievementUnlocked : [])
+            .filter((id) => VALID_ACHIEVEMENT_IDS.has(id)),
+        )],
         upgrades: {
           vitality: Math.min(3, nonNegativeInteger(sourceUpgrades.vitality)),
           reservoir: Math.min(3, nonNegativeInteger(sourceUpgrades.reservoir)),

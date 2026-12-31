@@ -14,6 +14,7 @@ export class GameBridge {
       settings: Object.freeze({ ...snapshot.meta.settings }),
       upgrades: Object.freeze(snapshot.meta.upgrades.map((upgrade) => Object.freeze({ ...upgrade }))),
       codex: Object.freeze(snapshot.meta.codex.map((entry) => Object.freeze({ ...entry }))),
+      achievements: Object.freeze(snapshot.meta.achievements.map((achievement) => Object.freeze({ ...achievement }))),
     });
     this.onSnapshot(Object.freeze({
       ...snapshot,

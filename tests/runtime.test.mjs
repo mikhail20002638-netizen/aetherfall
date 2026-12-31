@@ -464,6 +464,56 @@ test('MetaProgressionStore migrates version zero and clamps untrusted save value
   assert.equal(snapshot.codex.some((entry) => entry.id === 'unknown-entry'), false);
 });
 
+test('MetaProgressionStore unlocks persistent achievements and pays each reward once', () => {
+  const storage = createMemoryStorage();
+  const meta = new MetaProgressionStore(storage);
+
+  const firstReward = meta.recordRun({ score: 120, kills: 2, wave: 1 });
+  assert.equal(firstReward, 9);
+  let snapshot = meta.getSnapshot();
+  assert.equal(snapshot.achievements.find((entry) => entry.id === 'first-step')?.unlocked, true);
+  assert.equal(snapshot.achievements.find((entry) => entry.id === 'hunter')?.unlocked, false);
+
+  const milestoneReward = meta.recordRun({ score: 400, kills: 24, bossKills: 1, wave: 10 });
+  assert.equal(milestoneReward, 71);
+  snapshot = meta.getSnapshot();
+  assert.equal(snapshot.totalKills, 26);
+  assert.equal(snapshot.totalBossKills, 1);
+  assert.equal(snapshot.bestWave, 10);
+  assert.equal(snapshot.achievements.find((entry) => entry.id === 'hunter')?.unlocked, true);
+  assert.equal(snapshot.achievements.find((entry) => entry.id === 'warden-slayer')?.unlocked, true);
+  assert.equal(snapshot.achievements.find((entry) => entry.id === 'rift-explorer')?.unlocked, true);
+  assert.equal(snapshot.achievements.find((entry) => entry.id === 'veteran')?.unlocked, false);
+
+  const repeatReward = meta.recordRun({ score: 50, kills: 0, bossKills: 0, wave: 1 });
+  assert.equal(repeatReward, 0);
+  assert.equal(meta.getSnapshot().sigils, 80);
+});
+
+test('MetaProgressionStore migrates saved version one without losing progress or settings', () => {
+  const previousSave = {
+    version: 1,
+    sigils: 31,
+    bestScore: 720,
+    completedRuns: 3,
+    totalKills: 16,
+    upgrades: { vitality: 1, reservoir: 0, spellcraft: 2 },
+    codexUnlocked: ['warden'],
+    settings: { soundEnabled: false, quality: 'high', volume: 0.35 },
+  };
+  const meta = new MetaProgressionStore(createMemoryStorage({ 'aetherfall-meta': JSON.stringify(previousSave) }));
+  const snapshot = meta.getSnapshot();
+  assert.equal(snapshot.sigils, 31);
+  assert.equal(snapshot.completedRuns, 3);
+  assert.equal(snapshot.totalKills, 16);
+  assert.equal(snapshot.totalBossKills, 0);
+  assert.equal(snapshot.bestWave, 0);
+  assert.equal(snapshot.settings.soundEnabled, false);
+  assert.equal(snapshot.settings.quality, 'high');
+  assert.equal(snapshot.settings.volume, 0.35);
+  assert.equal(snapshot.achievements.find((entry) => entry.id === 'first-step')?.unlocked, false);
+});
+
 test('MetaProgressionStore awards persistent currency and tracks lifetime run statistics', () => {
   const meta = new MetaProgressionStore(createMemoryStorage());
   const reward = meta.recordRun({ score: 850, kills: 6, wave: 5 });

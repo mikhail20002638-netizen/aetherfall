@@ -17,6 +17,14 @@ export interface MetaUpgradeView {
   nextCost: number | null;
 }
 
+export interface AchievementView {
+  id: 'first-step' | 'hunter' | 'warden-slayer' | 'rift-explorer' | 'veteran';
+  title: string;
+  description: string;
+  reward: number;
+  unlocked: boolean;
+}
+
 export interface CodexEntryView {
   id: CodexEntryId;
   category: 'spell' | 'enemy';
@@ -30,6 +38,9 @@ export interface MetaProgressionSnapshot {
   bestScore: number;
   completedRuns: number;
   totalKills: number;
+  totalBossKills: number;
+  bestWave: number;
+  achievements: readonly AchievementView[];
   settings: { soundEnabled: boolean; quality: QualityLevel; volume: number };
   upgrades: readonly MetaUpgradeView[];
   codex: readonly CodexEntryView[];

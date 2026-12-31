@@ -5,6 +5,14 @@ export interface MetaStorageAdapter {
   setItem(key: string, value: string): void;
 }
 
+export interface MetaAchievementView {
+  id: 'first-step' | 'hunter' | 'warden-slayer' | 'rift-explorer' | 'veteran';
+  title: string;
+  description: string;
+  reward: number;
+  unlocked: boolean;
+}
+
 export interface MetaPurchaseResult {
   ok: boolean;
   reason: 'purchased' | 'unknown' | 'maxed' | 'insufficient';
@@ -21,7 +29,7 @@ export declare class MetaProgressionStore {
   getSnapshot(): MetaProgressionSnapshot;
   getStartingBonuses(): StartingBonuses;
   purchaseUpgrade(upgradeId: MetaUpgradeId): MetaPurchaseResult;
-  recordRun(result?: { score?: number; kills?: number; wave?: number }): number;
+  recordRun(result?: { score?: number; kills?: number; bossKills?: number; wave?: number }): number;
   setBestScore(score: number): boolean;
   unlockCodexEntry(entryId: CodexEntryId): boolean;
   setSoundEnabled(enabled: boolean): void;

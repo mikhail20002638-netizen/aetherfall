@@ -41,6 +41,9 @@ const initialSnapshot: GameSnapshot = {
     bestScore: 0,
     completedRuns: 0,
     totalKills: 0,
+    totalBossKills: 0,
+    bestWave: 0,
+    achievements: [],
     settings: { soundEnabled: true, quality: 'medium', volume: 0.72 },
     upgrades: [],
     codex: [],
@@ -60,7 +63,7 @@ function App() {
   const [volume, setVolume] = useState(0.72);
   const [signal, setSignal] = useState<GameSignal | null>(null);
   const [engineError, setEngineError] = useState<string | null>(null);
-  const [menuPanel, setMenuPanel] = useState<'shop' | 'codex' | 'settings' | null>(null);
+  const [menuPanel, setMenuPanel] = useState<'shop' | 'codex' | 'settings' | 'achievements' | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -249,6 +252,9 @@ function App() {
                 <button className="secondary-button" onClick={() => setMenuPanel('settings')}>
                   <Activity size={14} /> Настройки
                 </button>
+                <button className="secondary-button" onClick={() => setMenuPanel('achievements')}>
+                  <Trophy size={14} /> Достижения
+                </button>
               </div>
               <p className="intro-footnote"><Moon size={12} /> ОДНА ИСКРА МОЖЕТ ИЗМЕНИТЬ ХОД ВЕЧНОСТИ</p>
             </section>
@@ -302,6 +308,36 @@ function App() {
                       <span className="upgrade-index">{entry.category === 'spell' ? 'ЗАКЛИНАНИЕ' : 'СУЩНОСТЬ'}</span>
                       <strong>{entry.title}</strong>
                       <span className="upgrade-description">{entry.description}</span>
+                    </article>
+                  ))}
+                </div>
+                <button className="text-button" onClick={() => setMenuPanel(null)}>Вернуться в главное меню</button>
+              </div>
+            </section>
+          )}
+
+          {phase === 'menu' && menuPanel === 'achievements' && (
+            <section className="modal-backdrop meta-backdrop">
+              <div className="modal-card meta-library-card">
+                <div className="modal-emblem"><Trophy size={22} /></div>
+                <p className="eyebrow">ХРОНИКИ ХРАНИТЕЛЯ</p>
+                <h2>Достижения</h2>
+                <p className="modal-copy">Выполняй долгосрочные цели. Каждое достижение открывается только один раз и приносит печати эфира.</p>
+                <div className="meta-stat-grid">
+                  <div><span>ЗАБЕГОВ</span><strong>{snapshot.meta.completedRuns}</strong></div>
+                  <div><span>ПОБЕЖДЕНО</span><strong>{snapshot.meta.totalKills}</strong></div>
+                  <div><span>ЛУЧШАЯ ВОЛНА</span><strong>{snapshot.meta.bestWave}</strong></div>
+                </div>
+                <div className="achievement-grid">
+                  {snapshot.meta.achievements.map((achievement) => (
+                    <article className={'achievement-card' + (achievement.unlocked ? ' achievement-unlocked' : '')} key={achievement.id}>
+                      <div className="achievement-heading">
+                        <Trophy size={16} />
+                        <span>{achievement.unlocked ? 'ОТКРЫТО' : 'ЗАКРЫТО'}</span>
+                      </div>
+                      <strong>{achievement.title}</strong>
+                      <p>{achievement.description}</p>
+                      <small>НАГРАДА · +{achievement.reward} ПЕЧАТЕЙ</small>
                     </article>
                   ))}
                 </div>

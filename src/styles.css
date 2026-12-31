@@ -474,3 +474,44 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 @media (max-width: 520px) {
   .run-result { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+
+/* Long-term achievement goals */
+.achievement-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+  margin-bottom: 20px;
+}
+.achievement-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 150px;
+  padding: 16px;
+  border: 1px solid rgba(122, 145, 170, .16);
+  border-radius: 11px;
+  background: rgba(8, 17, 31, .76);
+  opacity: .7;
+}
+.achievement-card.achievement-unlocked {
+  border-color: rgba(126, 234, 239, .38);
+  background: linear-gradient(145deg, rgba(28, 63, 75, .72), rgba(11, 20, 36, .92));
+  opacity: 1;
+}
+.achievement-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #8ba9bf;
+  font: 9px 'DM Mono', monospace;
+  letter-spacing: .1em;
+}
+.achievement-unlocked .achievement-heading { color: #a7f2ef; }
+.achievement-card > strong { color: #edf7ff; font-size: 13px; }
+.achievement-card p { margin: 0; color: #94a9bd; font-size: 10px; line-height: 1.5; }
+.achievement-card small { margin-top: auto; color: #a7dfe4; font: 8px 'DM Mono', monospace; letter-spacing: .08em; }
+@media (max-width: 640px) {
+  .achievement-grid { grid-template-columns: 1fr; }
+}

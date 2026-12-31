@@ -135,6 +135,7 @@ export class GameEngine {
   private score = 0;
   private bestScore = 0;
   private runKills = 0;
+  private runBossKills = 0;
   private runRewardClaimed = false;
   private wave = 0;
   private waveDelay = -1;
@@ -318,6 +319,7 @@ export class GameEngine {
     this.applyMetaBonuses();
 
     this.runKills = 0;
+    this.runBossKills = 0;
     this.runRewardClaimed = false;
     this.health = this.maxHealth;
     this.mana = this.maxMana;
@@ -800,6 +802,7 @@ export class GameEngine {
     this.scene.remove(enemy.warning);
     this.enemies.splice(index, 1);
     this.runKills += 1;
+    if (enemy.archetype.id === 'warden') this.runBossKills += 1;
     this.score += 35;
     if (this.score > this.bestScore) {
       this.bestScore = this.score;
@@ -828,6 +831,7 @@ export class GameEngine {
         const reward = this.metaProgression.recordRun({
           score: this.score,
           kills: this.runKills,
+          bossKills: this.runBossKills,
           wave: this.wave,
         });
         this.runRewardClaimed = true;
