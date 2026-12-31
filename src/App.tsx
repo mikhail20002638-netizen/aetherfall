@@ -201,6 +201,10 @@ function App() {
                 <span className="hint-label">{ru.cast}</span>
               </div>
               <div className="hint-pill">
+                <span className="keycap">E</span>
+                <span className="hint-label">Эфирный импульс</span>
+              </div>
+              <div className="hint-pill">
                 <span className="keycap wide-key">SHIFT</span>
                 <span className="hint-label">{ru.dash}</span>
               </div>
