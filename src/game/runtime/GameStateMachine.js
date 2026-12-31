@@ -1,7 +1,8 @@
 const ALLOWED_TRANSITIONS = Object.freeze({
   menu: Object.freeze(['playing']),
-  playing: Object.freeze(['paused', 'game-over']),
+  playing: Object.freeze(['paused', 'upgrade', 'game-over']),
   paused: Object.freeze(['playing', 'game-over']),
+  upgrade: Object.freeze(['playing', 'game-over']),
   'game-over': Object.freeze(['playing']),
 });
 
