@@ -17,6 +17,8 @@ import { ETHER_BOLT, AETHER_NOVA } from './spells/SpellCatalog.js';
 import { UPGRADE_CATALOG } from './progression/UpgradeCatalog.js';
 import type { UpgradeId } from './progression/UpgradeCatalog.js';
 import { RunProgressionSystem } from './progression/RunProgressionSystem.js';
+import { MetaProgressionStore } from './progression/MetaProgressionStore.js';
+import type { MetaUpgradeId } from './types';
 import {
   ARENA_OBSTACLES,
   ARENA_RADIUS,
@@ -121,8 +123,11 @@ export class GameEngine {
   private novaRadiusBonus = 0;
   private cooldownMultiplier = 1;
   private readonly progression = new RunProgressionSystem(UPGRADE_CATALOG);
+  private readonly metaProgression = new MetaProgressionStore();
   private score = 0;
   private bestScore = 0;
+  private runKills = 0;
+  private runRewardClaimed = false;
   private wave = 0;
   private waveDelay = -1;
   private castCooldown = 0;
@@ -146,6 +151,8 @@ export class GameEngine {
     this.onSnapshot = onSnapshot;
     this.onSignal = onSignal;
     this.bestScore = this.readBestScore();
+    this.soundEnabled = this.metaProgression.getSnapshot().settings.soundEnabled;
+    this.applyMetaBonuses();
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -296,6 +303,9 @@ export class GameEngine {
     this.novaRadiusBonus = 0;
     this.cooldownMultiplier = 1;
     this.progression.reset();
+    this.applyMetaBonuses();
+    this.runKills = 0;
+    this.runRewardClaimed = false;
     this.health = this.maxHealth;
     this.mana = this.maxMana;
     this.score = 0;
@@ -374,8 +384,26 @@ export class GameEngine {
     this.playTone(680, 0.16, 'triangle');
   }
 
+  purchaseMetaUpgrade(upgradeId: MetaUpgradeId): void {
+    if (this.phase !== 'menu') return;
+    const result = this.metaProgression.purchaseUpgrade(upgradeId);
+    if (!result.ok) {
+      const message = result.reason === 'insufficient'
+        ? 'Недостаточно печатей эфира.'
+        : result.reason === 'maxed'
+          ? 'Это улучшение уже достигло максимального ранга.'
+          : 'Такого улучшения нет в каталоге.';
+      this.onSignal({ type: 'toast', text: message, tone: 'danger' });
+      return;
+    }
+    this.applyMetaBonuses();
+    this.onSignal({ type: 'toast', text: 'Постоянное улучшение приобретено.', tone: 'success' });
+    this.emitSnapshot(true);
+  }
+
   setSoundEnabled(enabled: boolean): void {
     this.soundEnabled = enabled;
+    this.metaProgression.setSoundEnabled(enabled);
   }
 
   dispose(): void {
@@ -665,6 +693,7 @@ export class GameEngine {
         );
       }
       if (!spawnFound) continue;
+      this.metaProgression.unlockCodexEntry(archetype.id);
 
       const group = new THREE.Group();
       const core = new THREE.Mesh(
@@ -720,6 +749,7 @@ export class GameEngine {
     this.scene.remove(enemy.group);
     this.scene.remove(enemy.warning);
     this.enemies.splice(index, 1);
+    this.runKills += 1;
     this.score += 35;
     if (this.score > this.bestScore) {
       this.bestScore = this.score;
@@ -744,6 +774,20 @@ export class GameEngine {
       this.animationController.trigger('death');
       this.transitionPhase('game-over');
       this.input.clear();
+      if (!this.runRewardClaimed) {
+        const reward = this.metaProgression.recordRun({
+          score: this.score,
+          kills: this.runKills,
+          wave: this.wave,
+        });
+        this.runRewardClaimed = true;
+        this.bestScore = this.metaProgression.getSnapshot().bestScore;
+        this.onSignal({
+          type: 'toast',
+          text: 'Забег завершён · получено ' + reward + ' печатей эфира.',
+          tone: 'success',
+        });
+      }
       this.onSignal({ type: 'toast', text: 'Свет мага угас. Разлом остался открытым.', tone: 'danger' });
     }
     this.emitSnapshot(true);
@@ -1220,23 +1264,25 @@ export class GameEngine {
       wave: this.wave,
       enemies: this.enemies.length,
       ...this.progression.getSnapshot(),
+      meta: this.metaProgression.getSnapshot(),
     });
   }
 
+  private applyMetaBonuses(): void {
+    const bonuses = this.metaProgression.getStartingBonuses();
+    this.maxHealth = 100 + bonuses.maxHealth;
+    this.maxMana = 100 + bonuses.maxMana;
+    this.boltDamageBonus = bonuses.boltDamage;
+    this.health = this.maxHealth;
+    this.mana = this.maxMana;
+  }
+
   private readBestScore(): number {
-    try {
-      return Number(window.localStorage.getItem('aetherfall-best') || 0);
-    } catch {
-      return 0;
-    }
+    return this.metaProgression.getSnapshot().bestScore;
   }
 
   private writeBestScore(): void {
-    try {
-      window.localStorage.setItem('aetherfall-best', String(this.bestScore));
-    } catch {
-      // The game remains playable when browser storage is unavailable.
-    }
+    this.metaProgression.setBestScore(this.bestScore);
   }
 
   private playTone(frequency: number, duration: number, wave: OscillatorType): void {
