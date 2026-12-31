@@ -315,3 +315,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
   .menu-actions { gap: 8px; }
   .profile-footnote { gap: 8px; font-size: 6px; }
 }
+
+.banked-reward { margin: -9px 0 20px; color: #83c9ce; font: 8px 'DM Mono', monospace; letter-spacing: .12em; }
+.banked-reward strong { color: #c1fbec; font-size: 13px; }
