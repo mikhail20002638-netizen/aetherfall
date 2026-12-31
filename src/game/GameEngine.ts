@@ -23,14 +23,13 @@ import type { UpgradeId } from './progression/UpgradeCatalog.js';
 import { RunProgressionSystem } from './progression/RunProgressionSystem.js';
 import { MetaProgressionStore } from './progression/MetaProgressionStore.js';
 import type { MetaUpgradeId, QualityLevel } from './types';
-import {
-  ARENA_OBSTACLES,
-  ARENA_RADIUS,
-  ENEMY_COLLIDER_RADIUS,
-  PLAYER_COLLIDER_RADIUS,
-  PILLAR_OBSTACLES,
-  RUIN_OBSTACLES,
-} from './arena/arenaConfig';
+import { ArenaBuilder } from './world/ArenaBuilder.js';
+import type { ArenaEnvironment } from './world/ArenaBuilder.js';
+import { WizardBuilder } from './character/WizardBuilder.js';
+import type { WizardVisual } from './character/WizardBuilder.js';
+import { ModelLibrary } from './models/ModelLibrary.js';
+import type { ModelInstance } from './models/ModelLibrary.js';
+import { ARENA_OBSTACLES, ARENA_RADIUS, ENEMY_COLLIDER_RADIUS, PLAYER_COLLIDER_RADIUS } from './arena/arenaConfig';
 
 interface Enemy {
   group: THREE.Group;
@@ -60,12 +59,6 @@ interface Particle {
   active: boolean;
 }
 
-interface Relic {
-  group: THREE.Group;
-  phase: number;
-  height: number;
-}
-
 export class GameEngine {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(42, 1, 0.1, 120);
@@ -83,11 +76,11 @@ export class GameEngine {
   private readonly enemies: Enemy[] = [];
   private readonly projectiles: Projectile[] = [];
   private readonly particles: Particle[] = [];
-  private readonly relics: Relic[] = [];
-  private gateOuterRing: THREE.Mesh | null = null;
-  private gateInnerRing: THREE.Mesh | null = null;
-  private gateOrbitRing: THREE.Mesh | null = null;
-  private gateCore: THREE.Mesh | null = null;
+  private worldEnvironment: ArenaEnvironment | null = null;
+  private wizardVisual: WizardVisual | null = null;
+  private loadedWizardModel: ModelInstance | null = null;
+  private readonly wizardBuilder = new WizardBuilder();
+  private readonly modelLibrary = new ModelLibrary();
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
   private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -225,6 +218,7 @@ export class GameEngine {
     this.animationController = new AnimationController(wizardRig);
     this.scene.add(this.player);
     this.playerCore = this.player.getObjectByName('player-core') as THREE.Mesh;
+    void this.loadOptionalWizardModel();
     this.createPools();
     const novaGeometry = this.trackGeometry(new THREE.RingGeometry(0.65, 0.82, 64));
     this.novaMaterial = this.makeBasic({
@@ -459,6 +453,7 @@ export class GameEngine {
     this.quality = quality;
     this.metaProgression.setQuality(quality);
     this.renderer.setPixelRatio(this.pixelRatioForQuality());
+    this.worldEnvironment?.setQuality(quality);
     this.configureShadowQuality();
     this.resize();
     this.configurePostProcessing();
@@ -477,6 +472,12 @@ export class GameEngine {
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.disposePostProcessing();
     this.audioManager.dispose();
+    this.modelLibrary.dispose();
+    this.loadedWizardModel = null;
+    this.wizardVisual?.dispose();
+    this.wizardVisual = null;
+    this.worldEnvironment?.dispose();
+    this.worldEnvironment = null;
     this.scene.clear();
     for (const geometry of this.geometries) geometry.dispose();
     for (const material of this.materials) material.dispose();
@@ -517,6 +518,7 @@ export class GameEngine {
   private updatePlayer(delta: number): void {
     this.input.readMovement(this.moveDirection);
     this.animationController.setLocomotion(this.moveDirection.lengthSq() > 0.001);
+    this.loadedWizardModel?.play(this.moveDirection.lengthSq() > 0.001 ? 'run' : 'idle');
 
     if (this.input.consumeDashRequest() && this.dashCooldown <= 0) {
       this.dashDirection.copy(this.moveDirection);
@@ -529,6 +531,7 @@ export class GameEngine {
       this.dashCooldown = 1.05;
       this.invulnerability = 0.33;
       this.animationController.trigger('dash');
+      this.loadedWizardModel?.play('run');
       this.spawnBurst(this.player.position, 10);
       this.playTone(680, 0.11, 'triangle');
     }
@@ -915,10 +918,12 @@ export class GameEngine {
     this.health = Math.max(0, this.health - amount);
     this.invulnerability = 0.38;
     this.animationController.trigger('hurt');
+    this.loadedWizardModel?.play('hit');
     this.onSignal({ type: 'toast', text: 'Эхо разлома коснулось тебя: −' + amount, tone: 'danger' });
     this.playTone(110, 0.2, 'triangle');
     if (this.health <= 0) {
       this.animationController.trigger('death');
+      this.loadedWizardModel?.play('death');
       this.transitionPhase('game-over');
       this.input.clear();
       if (!this.runRewardClaimed) {
@@ -966,6 +971,7 @@ export class GameEngine {
     this.mana -= ETHER_BOLT.manaCost;
     this.castCooldown = ETHER_BOLT.cooldownSeconds * this.cooldownMultiplier;
     this.animationController.trigger('cast');
+    this.loadedWizardModel?.play('cast');
     this.playTone(580, 0.11, 'sine');
     this.emitSnapshot();
   }
@@ -1067,505 +1073,29 @@ export class GameEngine {
   }
 
   private createWorld(): void {
-    const hemisphere = new THREE.HemisphereLight(0x8bbdff, 0x100b20, 2.05);
-    this.scene.add(hemisphere);
-
-    const moon = new THREE.DirectionalLight(0xb7d8ff, 2.2);
-    moon.position.set(-7, 16, 8);
-    moon.castShadow = true;
-    moon.shadow.camera.left = -24;
-    moon.shadow.camera.right = 24;
-    moon.shadow.camera.top = 24;
-    moon.shadow.camera.bottom = -24;
-    moon.shadow.camera.near = 0.5;
-    moon.shadow.camera.far = 60;
-    moon.shadow.bias = -0.00012;
-    moon.shadow.normalBias = 0.035;
-    this.scene.add(moon);
-
-    const violet = new THREE.PointLight(0x7e4dff, 65, 34, 2);
-    violet.position.set(0, 5, -2);
-    this.scene.add(violet);
-
-    const cyan = new THREE.PointLight(0x2ad9ec, 48, 27, 2);
-    cyan.position.set(-9, 3, 5);
-    this.scene.add(cyan);
-
-    const floorGeometry = this.trackGeometry(new THREE.CircleGeometry(21.5, 96));
-    const floorMaterial = this.makeStandard({
-      color: 0x101827,
-      roughness: 0.83,
-      metalness: 0.22,
-      emissive: 0x081329,
-      emissiveIntensity: 0.42,
-    });
-    const floor = new THREE.Mesh(floorGeometry, floorMaterial);
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.16;
-    this.scene.add(floor);
-
-    const outerGeometry = this.trackGeometry(new THREE.TorusGeometry(20.1, 0.15, 12, 144));
-    const outer = new THREE.Mesh(
-      outerGeometry,
-      this.makeBasic({ color: 0x2c8ea8, transparent: true, opacity: 0.7 }),
-    );
-    outer.rotation.x = Math.PI / 2;
-    outer.position.y = 0.03;
-    this.scene.add(outer);
-
-    const inlayGeometry = this.trackGeometry(new THREE.TorusGeometry(12.2, 0.035, 8, 120));
-    const inlay = new THREE.Mesh(
-      inlayGeometry,
-      this.makeBasic({ color: 0x4d5c9b, transparent: true, opacity: 0.48 }),
-    );
-    inlay.rotation.x = Math.PI / 2;
-    inlay.position.y = -0.035;
-    this.scene.add(inlay);
-
-    const centerGeometry = this.trackGeometry(new THREE.CircleGeometry(5.2, 64));
-    const center = new THREE.Mesh(
-      centerGeometry,
-      this.makeStandard({ color: 0x11182a, roughness: 0.55, metalness: 0.48, emissive: 0x11223b, emissiveIntensity: 0.75 }),
-    );
-    center.rotation.x = -Math.PI / 2;
-    center.position.y = -0.105;
-    this.scene.add(center);
-
-    const runeGeometry = this.trackGeometry(new THREE.TorusGeometry(3.9, 0.035, 8, 96));
-    const rune = new THREE.Mesh(
-      runeGeometry,
-      this.makeBasic({ color: 0x61dbe8, transparent: true, opacity: 0.54 }),
-    );
-    rune.rotation.x = Math.PI / 2;
-    rune.position.y = -0.035;
-    this.scene.add(rune);
-
-    const pillarGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.48, 0.65, 3.4, 7));
-    const pillarMaterial = this.makeStandard({
-      color: 0x1c2638,
-      roughness: 0.68,
-      metalness: 0.35,
-      emissive: 0x12182b,
-      emissiveIntensity: 0.55,
-    });
-    const capGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.62, 0.62, 0.2, 7));
-    const capMaterial = this.makeStandard({ color: 0x32435c, roughness: 0.45, metalness: 0.62 });
-    const columnGlow = this.makeBasic({ color: 0x4acfe2, transparent: true, opacity: 0.52 });
-
-    for (const obstacle of PILLAR_OBSTACLES) {
-      const pillar = new THREE.Group();
-      const body = new THREE.Mesh(pillarGeometry, pillarMaterial);
-      body.position.y = 1.55;
-      const cap = new THREE.Mesh(capGeometry, capMaterial);
-      cap.position.y = 3.28;
-      const foot = new THREE.Mesh(capGeometry, capMaterial);
-      foot.position.y = 0.05;
-      const band = new THREE.Mesh(this.floorRingGeometry, columnGlow);
-      band.scale.setScalar(0.53);
-      band.position.y = 2.48;
-      pillar.add(body, cap, foot, band);
-      pillar.position.set(obstacle.x, 0, obstacle.z);
-      this.scene.add(pillar);
-    }
-
-    // Ancient rubble uses the same obstacle coordinates as the physics system.
-    const ruinGeometry = this.trackGeometry(new THREE.DodecahedronGeometry(0.88, 0));
-    const ruinMaterial = this.makeStandard({
-      color: 0x263246,
-      roughness: 0.88,
-      metalness: 0.16,
-      emissive: 0x101b2d,
-      emissiveIntensity: 0.42,
-    });
-    const ruinAccent = this.makeBasic({ color: 0x4abacb, transparent: true, opacity: 0.42 });
-    for (const obstacle of RUIN_OBSTACLES) {
-      const ruin = new THREE.Group();
-      const mass = new THREE.Mesh(ruinGeometry, ruinMaterial);
-      mass.scale.set(1.05, 0.78, 0.9);
-      mass.position.y = 0.42;
-      mass.rotation.set(0.16, obstacle.x * 0.03 + obstacle.z * 0.02, 0.22);
-      const shard = new THREE.Mesh(this.relicGeometry, ruinAccent);
-      shard.scale.set(0.48, 0.82, 0.48);
-      shard.position.set(0.34, 1.02, -0.18);
-      ruin.add(mass, shard);
-      ruin.position.set(obstacle.x, 0, obstacle.z);
-      this.scene.add(ruin);
-    }
-
-    for (let index = 0; index < 14; index += 1) {
-      const angle = (Math.PI * 2 * index) / 14 + 0.18;
-      const radius = 7.1 + (index % 3) * 0.8;
-      const group = new THREE.Group();
-      const crystal = new THREE.Mesh(
-        this.relicGeometry,
-        index % 2 === 0 ? this.playerCoreMaterial : this.enemyMaterialB,
-      );
-      crystal.scale.set(0.7, 1.2, 0.7);
-      const halo = new THREE.Mesh(
-        this.floorRingGeometry,
-        this.makeBasic({ color: 0x407fba, transparent: true, opacity: 0.3 }),
-      );
-      halo.scale.setScalar(0.7);
-      halo.rotation.x = Math.PI / 2;
-      halo.position.y = -0.25;
-      group.add(crystal, halo);
-      group.position.set(Math.cos(angle) * radius, 1.1 + (index % 4) * 0.18, Math.sin(angle) * radius);
-      this.scene.add(group);
-      this.relics.push({ group, phase: index * 0.7, height: group.position.y });
-    }
-
-    const starGeometry = this.trackGeometry(new THREE.BufferGeometry());
-    const starPositions = new Float32Array(240 * 3);
-    for (let index = 0; index < 240; index += 1) {
-      starPositions[index * 3] = (Math.random() - 0.5) * 95;
-      starPositions[index * 3 + 1] = 8 + Math.random() * 32;
-      starPositions[index * 3 + 2] = (Math.random() - 0.5) * 95;
-    }
-    starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
-    const starMaterial = new THREE.PointsMaterial({
-      color: 0x7691bf,
-      transparent: true,
-      opacity: 0.58,
-      size: 0.075,
-      sizeAttenuation: true,
-    });
-    this.materials.add(starMaterial);
-    const stars = new THREE.Points(starGeometry, starMaterial);
-    this.scene.add(stars);
-
-    this.createAetherGate();
-    this.createArenaSigils();
-  }
-
-  private createAetherGate(): void {
-    const gate = new THREE.Group();
-    gate.name = 'aether-gate';
-    gate.position.set(0, 0, -18.15);
-    this.scene.add(gate);
-
-    const aperture = new THREE.Mesh(
-      this.trackGeometry(new THREE.CircleGeometry(3.82, 96)),
-      this.makeBasic({
-        color: 0x10294b,
-        transparent: true,
-        opacity: 0.48,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      }),
-    );
-    aperture.position.set(0, 4.58, -0.12);
-    gate.add(aperture);
-
-    this.gateOuterRing = new THREE.Mesh(
-      this.trackGeometry(new THREE.TorusGeometry(4.58, 0.19, 14, 128)),
-      this.makeBasic({ color: 0x62e8f0, transparent: true, opacity: 0.96 }),
-    );
-    this.gateOuterRing.position.set(0, 4.58, 0);
-    this.gateOuterRing.name = 'aether-gate-outer-ring';
-    gate.add(this.gateOuterRing);
-
-    this.gateInnerRing = new THREE.Mesh(
-      this.trackGeometry(new THREE.TorusGeometry(3.86, 0.055, 10, 128)),
-      this.makeBasic({ color: 0x9a83ff, transparent: true, opacity: 0.9 }),
-    );
-    this.gateInnerRing.position.set(0, 4.58, 0.045);
-    this.gateInnerRing.name = 'aether-gate-inner-ring';
-    gate.add(this.gateInnerRing);
-
-    this.gateOrbitRing = new THREE.Mesh(
-      this.trackGeometry(new THREE.TorusGeometry(4.18, 0.035, 8, 112)),
-      this.makeBasic({ color: 0x438ebc, transparent: true, opacity: 0.72 }),
-    );
-    this.gateOrbitRing.position.set(0, 4.58, 0.085);
-    this.gateOrbitRing.rotation.z = 0.34;
-    this.gateOrbitRing.name = 'aether-gate-orbit';
-    gate.add(this.gateOrbitRing);
-
-    const pillarGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.34, 0.5, 4.45, 8));
-    const pillarMaterial = this.makeStandard({
-      color: 0x1b2c45,
-      roughness: 0.38,
-      metalness: 0.55,
-      emissive: 0x10243f,
-      emissiveIntensity: 0.8,
-    });
-    const baseGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.66, 0.78, 0.34, 8));
-    const baseMaterial = this.makeStandard({
-      color: 0x344c68,
-      roughness: 0.42,
-      metalness: 0.62,
-      emissive: 0x15344a,
-      emissiveIntensity: 0.45,
-    });
-    const bandGeometry = this.trackGeometry(new THREE.TorusGeometry(0.48, 0.045, 8, 32));
-    const bandMaterial = this.makeBasic({ color: 0x73eaf1, transparent: true, opacity: 0.82 });
-
-    for (const x of [-4.56, 4.56]) {
-      const column = new THREE.Group();
-      const body = new THREE.Mesh(pillarGeometry, pillarMaterial);
-      body.position.y = 2.22;
-      const base = new THREE.Mesh(baseGeometry, baseMaterial);
-      base.position.y = 0.18;
-      const band = new THREE.Mesh(bandGeometry, bandMaterial);
-      band.rotation.x = Math.PI / 2;
-      band.position.y = 3.65;
-      column.add(body, base, band);
-      column.position.set(x, 0, 0.08);
-      gate.add(column);
-    }
-
-    const crystalHalo = new THREE.Mesh(
-      this.trackGeometry(new THREE.TorusGeometry(0.92, 0.045, 8, 64)),
-      this.makeBasic({ color: 0x8debf1, transparent: true, opacity: 0.82 }),
-    );
-    crystalHalo.position.set(0, 4.58, 0.22);
-    crystalHalo.rotation.x = Math.PI / 2;
-    gate.add(crystalHalo);
-
-    this.gateCore = new THREE.Mesh(this.relicGeometry, this.playerCoreMaterial);
-    this.gateCore.scale.setScalar(0.9);
-    this.gateCore.position.set(0, 4.58, 0.34);
-    this.gateCore.name = 'aether-gate-core';
-    gate.add(this.gateCore);
-
-    for (let index = 0; index < 8; index += 1) {
-      const angle = (Math.PI * 2 * index) / 8;
-      const shard = new THREE.Group();
-      const crystal = new THREE.Mesh(
-        this.relicGeometry,
-        index % 2 === 0 ? this.playerCoreMaterial : this.enemyMaterialB,
-      );
-      crystal.scale.set(0.22, 0.42, 0.22);
-      shard.add(crystal);
-      shard.position.set(
-        Math.cos(angle) * 4.58,
-        4.58 + Math.sin(angle) * 4.58,
-        0.08,
-      );
-      gate.add(shard);
-      this.relics.push({
-        group: shard,
-        phase: index * 0.71,
-        height: shard.position.y,
-      });
-    }
-
-    const gateLight = new THREE.PointLight(0x43d9f0, 22, 24, 2);
-    gateLight.position.set(0, 4.5, -15.9);
-    this.scene.add(gateLight);
-  }
-
-  private createArenaSigils(): void {
-    for (const [radius, color, opacity] of [
-      [5.45, 0x527ac2, 0.34],
-      [6.1, 0x6a62ba, 0.27],
-      [8.9, 0x317f9c, 0.2],
-    ] as const) {
-      const ring = new THREE.Mesh(
-        this.trackGeometry(new THREE.TorusGeometry(radius, 0.018, 6, 144)),
-        this.makeBasic({ color, transparent: true, opacity }),
-      );
-      ring.rotation.x = Math.PI / 2;
-      ring.position.y = -0.055;
-      this.scene.add(ring);
-    }
-
-    const marks: number[] = [];
-    for (let index = 0; index < 48; index += 1) {
-      const angle = (Math.PI * 2 * index) / 48;
-      const inner = index % 3 === 0 ? 5.62 : 5.78;
-      const outer = index % 3 === 0 ? 6.02 : 5.94;
-      marks.push(
-        Math.cos(angle) * inner, Math.sin(angle) * inner, 0,
-        Math.cos(angle) * outer, Math.sin(angle) * outer, 0,
-      );
-    }
-    for (let index = 0; index < 12; index += 1) {
-      const angle = (Math.PI * 2 * index) / 12;
-      marks.push(
-        Math.cos(angle) * 6.35, Math.sin(angle) * 6.35, 0,
-        Math.cos(angle) * 7.15, Math.sin(angle) * 7.15, 0,
-      );
-    }
-    const geometry = this.trackGeometry(new THREE.BufferGeometry());
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(marks, 3));
-    const sigil = new THREE.LineSegments(
-      geometry,
-      this.makeBasic({ color: 0x70b9d1, transparent: true, opacity: 0.33 }),
-    );
-    sigil.rotation.x = -Math.PI / 2;
-    sigil.position.y = -0.045;
-    sigil.name = 'arena-floor-sigils';
-    this.scene.add(sigil);
+    this.worldEnvironment = new ArenaBuilder().build(this.scene);
   }
 
   private createPlayer(): WizardRig {
-    const root = new THREE.Group();
-    const torso = new THREE.Group();
-    const headPivot = new THREE.Group();
-    const leftArm = new THREE.Group();
-    const rightArm = new THREE.Group();
-    const staffPivot = new THREE.Group();
+    this.wizardVisual = this.wizardBuilder.build();
+    return this.wizardVisual.rig;
+  }
 
-    const robeGeometry = this.trackGeometry(new THREE.ConeGeometry(0.62, 1.55, 9));
-    const robeMaterial = this.makeStandard({
-      color: 0x17223b,
-      roughness: 0.62,
-      metalness: 0.18,
-      emissive: 0x10182e,
-      emissiveIntensity: 0.5,
-    });
-    const robe = new THREE.Mesh(robeGeometry, robeMaterial);
-    robe.position.y = 0.82;
-
-    const mantleGeometry = this.trackGeometry(new THREE.SphereGeometry(0.47, 12, 10));
-    const mantle = new THREE.Mesh(
-      mantleGeometry,
-      this.makeStandard({ color: 0x293d5c, roughness: 0.48, metalness: 0.28 }),
-    );
-    mantle.scale.set(1, 0.62, 0.92);
-    mantle.position.y = 1.42;
-
-    const beltGeometry = this.trackGeometry(new THREE.TorusGeometry(0.39, 0.035, 7, 24));
-    const belt = new THREE.Mesh(
-      beltGeometry,
-      this.makeBasic({ color: 0x75dce8, transparent: true, opacity: 0.8 }),
-    );
-    belt.rotation.x = Math.PI / 2;
-    belt.position.y = 0.58;
-
-    const capeGeometry = this.trackGeometry(new THREE.ConeGeometry(0.56, 1.48, 9, 1, true));
-    const capeMaterial = this.makeStandard({
-      color: 0x0b1428,
-      roughness: 0.76,
-      metalness: 0.08,
-      emissive: 0x101c3b,
-      emissiveIntensity: 0.34,
-      side: THREE.DoubleSide,
-    });
-    const cape = new THREE.Mesh(capeGeometry, capeMaterial);
-    cape.position.set(0, 0.82, -0.3);
-    cape.rotation.z = 0.08;
-
-    const hem = new THREE.Mesh(
-      this.trackGeometry(new THREE.TorusGeometry(0.54, 0.034, 7, 40)),
-      this.makeBasic({ color: 0x4ab6d0, transparent: true, opacity: 0.68 }),
-    );
-    hem.rotation.x = Math.PI / 2;
-    hem.position.y = 0.18;
-
-    const robeTrim = new THREE.Mesh(
-      this.trackGeometry(new THREE.TorusGeometry(0.435, 0.018, 6, 40)),
-      this.makeBasic({ color: 0xa58bff, transparent: true, opacity: 0.72 }),
-    );
-    robeTrim.rotation.x = Math.PI / 2;
-    robeTrim.position.y = 0.49;
-
-    const amulet = new THREE.Mesh(this.relicGeometry, this.playerCoreMaterial);
-    amulet.name = 'wizard-amulet';
-    amulet.scale.set(0.16, 0.2, 0.12);
-    amulet.position.set(0, 1.31, 0.43);
-    amulet.rotation.z = Math.PI / 4;
-
-    const shoulderGeometry = this.trackGeometry(new THREE.SphereGeometry(0.24, 10, 8));
-    const shoulderMaterial = this.makeStandard({
-      color: 0x344c6b,
-      roughness: 0.38,
-      metalness: 0.62,
-      emissive: 0x142a43,
-      emissiveIntensity: 0.42,
-    });
-    const shoulderPads: THREE.Mesh[] = [];
-    for (const side of [-1, 1]) {
-      const pad = new THREE.Mesh(shoulderGeometry, shoulderMaterial);
-      pad.scale.set(1.25, 0.62, 1);
-      pad.position.set(side * 0.39, 1.43, 0);
-      shoulderPads.push(pad);
+  private async loadOptionalWizardModel(): Promise<void> {
+    const modelUrl = new URL(`${import.meta.env.BASE_URL}models/wizard.glb`, window.location.href).toString();
+    try {
+      const instance = await this.modelLibrary.load(modelUrl, 2.8);
+      if (this.disposed) {
+        instance.dispose();
+        return;
+      }
+      this.loadedWizardModel = instance;
+      if (this.wizardVisual) this.wizardVisual.proceduralRoot.visible = false;
+      this.player.add(instance.root);
+      instance.play('idle', 0);
+    } catch {
+      // The bundled procedural wizard remains the complete offline fallback.
     }
-
-    torso.add(robe, cape, mantle, belt, hem, robeTrim, amulet, ...shoulderPads);
-
-    const headGeometry = this.trackGeometry(new THREE.SphereGeometry(0.28, 12, 10));
-    const headMaterial = this.makeStandard({ color: 0x9a8b9b, roughness: 0.75, metalness: 0.05 });
-    const head = new THREE.Mesh(headGeometry, headMaterial);
-    const hatGeometry = this.trackGeometry(new THREE.ConeGeometry(0.39, 0.78, 9));
-    const hat = new THREE.Mesh(
-      hatGeometry,
-      this.makeStandard({
-        color: 0x101a2d,
-        roughness: 0.52,
-        metalness: 0.24,
-        emissive: 0x18254b,
-        emissiveIntensity: 0.42,
-      }),
-    );
-    hat.position.y = 0.47;
-    hat.rotation.z = -0.12;
-
-    const brimGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.48, 0.48, 0.065, 12));
-    const brim = new THREE.Mesh(
-      brimGeometry,
-      this.makeStandard({ color: 0x34425f, roughness: 0.4, metalness: 0.35 }),
-    );
-    brim.position.y = 0.17;
-    const hatBand = new THREE.Mesh(
-      this.trackGeometry(new THREE.TorusGeometry(0.32, 0.026, 6, 28)),
-      this.makeBasic({ color: 0x77dfe8, transparent: true, opacity: 0.82 }),
-    );
-    hatBand.position.y = 0.26;
-    const hatGem = new THREE.Mesh(this.relicGeometry, this.playerCoreMaterial);
-    hatGem.scale.setScalar(0.12);
-    hatGem.position.set(0, 0.84, 0);
-    headPivot.position.set(0, 1.76, 0);
-    headPivot.add(head, hat, brim, hatBand, hatGem);
-
-    const armGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.13, 0.17, 0.72, 8));
-    const handGeometry = this.trackGeometry(new THREE.SphereGeometry(0.13, 10, 8));
-    const makeArm = (pivot: THREE.Group): void => {
-      const sleeve = new THREE.Mesh(armGeometry, robeMaterial);
-      sleeve.position.y = -0.22;
-      const hand = new THREE.Mesh(handGeometry, headMaterial);
-      hand.position.y = -0.58;
-      pivot.add(sleeve, hand);
-    };
-    leftArm.position.set(-0.42, 1.35, 0.02);
-    rightArm.position.set(0.42, 1.35, 0.02);
-    makeArm(leftArm);
-    makeArm(rightArm);
-
-    const staffGeometry = this.trackGeometry(new THREE.CylinderGeometry(0.045, 0.065, 2.05, 7));
-    const staffShaft = new THREE.Mesh(
-      staffGeometry,
-      this.makeStandard({ color: 0x65513f, roughness: 0.72, metalness: 0.12 }),
-    );
-    staffShaft.rotation.z = -0.13;
-    const staffCrystal = new THREE.Mesh(this.relicGeometry, this.playerCoreMaterial);
-    staffCrystal.scale.setScalar(0.34);
-    staffCrystal.position.set(0.12, 1.06, 0);
-    staffCrystal.name = 'player-core';
-    const staffHalo = new THREE.Mesh(
-      this.trackGeometry(new THREE.TorusGeometry(0.24, 0.028, 6, 28)),
-      this.makeBasic({ color: 0x79e8f2, transparent: true, opacity: 0.9 }),
-    );
-    staffHalo.position.copy(staffCrystal.position);
-    staffHalo.rotation.x = Math.PI / 2;
-    const staffPommel = new THREE.Mesh(this.relicGeometry, this.playerCoreMaterial);
-    staffPommel.scale.setScalar(0.13);
-    staffPommel.position.set(-0.02, -0.92, 0);
-    staffPivot.position.set(0.26, -0.36, -0.05);
-    staffPivot.add(staffShaft, staffCrystal, staffHalo, staffPommel);
-    rightArm.add(staffPivot);
-
-    root.add(torso, headPivot, leftArm, rightArm);
-    root.scale.setScalar(0.95);
-    return {
-      root,
-      torso,
-      head: headPivot,
-      leftArm,
-      rightArm,
-      staff: staffPivot,
-    };
   }
 
   private makeStandard(parameters: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
