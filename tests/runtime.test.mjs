@@ -458,8 +458,8 @@ test('MetaProgressionStore migrates version zero and clamps untrusted save value
   assert.equal(snapshot.upgrades.find((upgrade) => upgrade.id === 'reservoir')?.rank, 0);
   assert.equal(snapshot.upgrades.find((upgrade) => upgrade.id === 'spellcraft')?.rank, 1);
   assert.equal(snapshot.settings.soundEnabled, false);
-  assert.equal(snapshot.settings.quality, 'high');
-  assert.equal(snapshot.settings.volume, 0.42);
+  assert.equal(snapshot.settings.quality, 'medium');
+  assert.equal(snapshot.settings.volume, 0.72);
   assert.equal(snapshot.codex.find((entry) => entry.id === 'stalker')?.discovered, true);
   assert.equal(snapshot.codex.some((entry) => entry.id === 'unknown-entry'), false);
 });
@@ -512,6 +512,8 @@ test('MetaProgressionStore persists settings, purchases, and codex unlocks acros
   assert.equal(snapshot.upgrades.find((upgrade) => upgrade.id === 'vitality')?.rank, 1);
   assert.equal(snapshot.codex.find((entry) => entry.id === 'warden')?.discovered, true);
   assert.equal(snapshot.settings.soundEnabled, false);
+  assert.equal(snapshot.settings.quality, 'high');
+  assert.equal(snapshot.settings.volume, 0.42);
 });
 
 test('MetaProgressionStore survives corrupt JSON and unavailable storage without throwing', () => {
@@ -564,8 +566,9 @@ function createMockAudioContext() {
     createGain() {
       const gain = {
         gain: {
-          setValueAtTime() {},
-          exponentialRampToValueAtTime() {},
+          value: 0,
+          setValueAtTime(value) { this.value = value; },
+          exponentialRampToValueAtTime(value) { this.value = value; },
         },
         disconnected: false,
         connect() {},
