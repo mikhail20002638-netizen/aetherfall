@@ -23,6 +23,9 @@ export class EnemyAISystem {
       attackCooldown: Math.max(0, initialCooldown),
       attackTargetX: 0,
       attackTargetZ: 0,
+      attackRadius: archetype.attackRadius,
+      attackDamage: archetype.damage,
+      attackNumber: 0,
       hasAttackTarget: false,
       strikeResolved: false,
     };
@@ -39,7 +42,19 @@ export class EnemyAISystem {
       state.attackCooldown = Math.max(0, state.attackCooldown - deltaSeconds);
       if (targetDistance <= state.archetype.attackRange && state.attackCooldown <= 0) {
         state.phase = ENEMY_AI_PHASE.WINDUP;
-        state.timer = state.archetype.telegraphSeconds;
+        const useSecondary = state.archetype.id === 'warden' &&
+          state.attackNumber % 2 === 1 &&
+          state.archetype.secondaryAttackRadius !== undefined;
+        state.attackRadius = useSecondary
+          ? state.archetype.secondaryAttackRadius
+          : state.archetype.attackRadius;
+        state.attackDamage = useSecondary
+          ? (state.archetype.secondaryDamage ?? state.archetype.damage)
+          : state.archetype.damage;
+        state.timer = useSecondary
+          ? (state.archetype.secondaryTelegraphSeconds ?? state.archetype.telegraphSeconds)
+          : state.archetype.telegraphSeconds;
+        state.attackNumber += 1;
         state.hasAttackTarget = false;
         state.strikeResolved = false;
         return ENEMY_AI_PHASE.WINDUP;
@@ -80,6 +95,9 @@ export class EnemyAISystem {
     state.attackCooldown = Math.max(0, initialCooldown);
     state.attackTargetX = 0;
     state.attackTargetZ = 0;
+    state.attackRadius = state.archetype.attackRadius;
+    state.attackDamage = state.archetype.damage;
+    state.attackNumber = 0;
     state.hasAttackTarget = false;
     state.strikeResolved = false;
   }
