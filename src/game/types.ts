@@ -1,8 +1,18 @@
-export type GamePhase = 'menu' | 'playing' | 'paused' | 'game-over';
+export type GamePhase = 'menu' | 'playing' | 'paused' | 'upgrade' | 'game-over';
 
 export type SignalTone = 'info' | 'success' | 'danger';
 
+export interface UpgradeChoice {
+  id: string;
+  name: string;
+  description: string;
+}
+
 export interface GameSnapshot {
+  level: number;
+  experience: number;
+  experienceToNext: number;
+  upgradeChoices: UpgradeChoice[];
   phase: GamePhase;
   health: number;
   maxHealth: number;
