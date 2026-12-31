@@ -1,4 +1,4 @@
-import type { CodexEntryId, MetaProgressionSnapshot, MetaUpgradeId } from '../types';
+import type { CodexEntryId, MetaProgressionSnapshot, MetaUpgradeId, QualityLevel } from '../types';
 
 export interface MetaStorageAdapter {
   getItem(key: string): string | null;
@@ -25,4 +25,5 @@ export declare class MetaProgressionStore {
   setBestScore(score: number): boolean;
   unlockCodexEntry(entryId: CodexEntryId): boolean;
   setSoundEnabled(enabled: boolean): void;
+  setQuality(quality: QualityLevel): boolean;
 }

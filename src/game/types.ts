@@ -5,6 +5,7 @@ export type GamePhase = 'menu' | 'playing' | 'paused' | 'upgrade' | 'game-over';
 export type SignalTone = 'info' | 'success' | 'danger';
 
 export type MetaUpgradeId = 'vitality' | 'reservoir' | 'spellcraft';
+export type QualityLevel = 'low' | 'medium' | 'high';
 export type CodexEntryId = 'ether-bolt' | 'aether-nova' | 'stalker' | 'brute' | 'warden';
 
 export interface MetaUpgradeView {
@@ -29,7 +30,7 @@ export interface MetaProgressionSnapshot {
   bestScore: number;
   completedRuns: number;
   totalKills: number;
-  settings: { soundEnabled: boolean };
+  settings: { soundEnabled: boolean; quality: QualityLevel };
   upgrades: readonly MetaUpgradeView[];
   codex: readonly CodexEntryView[];
 }

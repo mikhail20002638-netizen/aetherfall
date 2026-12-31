@@ -35,7 +35,7 @@ function createDefaultState() {
     totalKills: 0,
     upgrades: { ...DEFAULT_UPGRADES },
     codexUnlocked: ['ether-bolt', 'aether-nova'],
-    settings: { soundEnabled: true },
+    settings: { soundEnabled: true, quality: 'medium' },
   };
 }
 
@@ -139,6 +139,13 @@ export class MetaProgressionStore {
     this.persist();
   }
 
+  setQuality(quality) {
+    if (quality !== 'low' && quality !== 'medium' && quality !== 'high') return false;
+    this.state.settings.quality = quality;
+    this.persist();
+    return true;
+  }
+
   readState() {
     const fallback = createDefaultState();
     if (!this.storage) return fallback;
@@ -167,7 +174,10 @@ export class MetaProgressionStore {
           spellcraft: Math.min(3, nonNegativeInteger(sourceUpgrades.spellcraft)),
         },
         codexUnlocked: [...new Set(['ether-bolt', 'aether-nova', ...sourceCodex.filter((id) => VALID_CODEX_IDS.has(id))])],
-        settings: { soundEnabled: sourceSettings.soundEnabled !== false },
+        settings: {
+          soundEnabled: sourceSettings.soundEnabled !== false,
+          quality: sourceSettings.quality === 'low' || sourceSettings.quality === 'high' ? sourceSettings.quality : 'medium',
+        },
       };
     } catch {
       return fallback;
