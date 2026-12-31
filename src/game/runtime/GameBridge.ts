@@ -9,7 +9,16 @@ export class GameBridge {
 
   readonly publishSnapshot = (snapshot: GameSnapshot): void => {
     const immutableChoices = Object.freeze(snapshot.upgradeChoices.map((choice) => Object.freeze({ ...choice })));
-    this.onSnapshot(Object.freeze({ ...snapshot, upgradeChoices: immutableChoices }));
+    const immutableUpgrades = Object.freeze({ ...snapshot.permanentUpgrades });
+    const immutableCodex = Object.freeze([...snapshot.codexEntries]);
+    const immutableStats = Object.freeze({ ...snapshot.stats });
+    this.onSnapshot(Object.freeze({
+      ...snapshot,
+      upgradeChoices: immutableChoices,
+      permanentUpgrades: immutableUpgrades,
+      codexEntries: immutableCodex,
+      stats: immutableStats,
+    }));
   };
 
   readonly publishSignal = (signal: GameSignal): void => {
