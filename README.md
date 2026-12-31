@@ -40,6 +40,27 @@ npm run test:e2e
 npm run preview
 ```
 
+## Windows desktop application
+
+AETHERFALL can run as a frameless Electron desktop app. Development still uses Vite:
+
+```bash
+npm ci
+npm run desktop:dev
+```
+
+Create the Windows installer and portable executable on a Windows machine:
+
+```bash
+npm run dist:win
+```
+
+The build produces `release/AETHERFALL-Setup.exe` and `release/AETHERFALL-Portable.exe`. GitHub Actions also builds these packages from **Actions → Build Windows desktop packages → Run workflow**, or when a `v*` tag is pushed. Tag builds attach both executables to a GitHub Release.
+
+Desktop saves are stored in `%APPDATA%/Aetherfall/save.json`, with a recovery copy in `%APPDATA%/Aetherfall/save.bak`. Browser development keeps using localStorage.
+
+The desktop window has no browser frame or menu. F11 toggles fullscreen, Esc controls the game pause, and Alt+F4 closes the app. Resolution presets are available in the in-game settings.
+
 ## Browser smoke tests
 
 `npm run test:e2e` запускает Chromium через Playwright. Проверяются WebGL canvas, экраны магазина/Кодекса/достижений/настроек, сохранение настроек после перезагрузки, пауза, возврат к игре и мобильная ширина.
