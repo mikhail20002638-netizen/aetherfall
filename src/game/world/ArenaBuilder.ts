@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PILLAR_OBSTACLES } from '../arena/arenaConfig.js';
 import { TextureFactory } from './TextureFactory.js';
 import {
   attachWindToStandardMaterial,
@@ -220,10 +221,7 @@ export class ArenaBuilder {
     const columnGeometry = this.geometry(new THREE.LatheGeometry(columnProfile, 20));
     const columnMaterial = this.textures.createMaterial('sandstone');
     const capitalMaterial = this.textures.createMaterial('gold');
-    const columnPositions = [
-      [-11.6, -8.0], [-4.3, -13.1], [4.3, -13.1], [11.6, -8.0],
-      [-11.6, 8.0], [-4.3, 13.1], [4.3, 13.1], [11.6, 8.0],
-    ];
+    const columnPositions = PILLAR_OBSTACLES.map(({ x, z }) => [x, z] as const);
     for (const [x, z] of columnPositions) {
       const group = new THREE.Group();
       const column = new THREE.Mesh(columnGeometry, columnMaterial);
@@ -587,7 +585,6 @@ export class ArenaBuilder {
 
   private setQuality(quality: 'low' | 'medium' | 'high'): void {
     this.quality = quality;
-    const mapSize = quality === 'high' ? 2048 : quality === 'medium' ? 1024 : 512;
     for (const object of this.shadowCasters) {
       object.traverse((child) => {
         if (child instanceof THREE.Mesh) {
@@ -596,7 +593,6 @@ export class ArenaBuilder {
         }
       });
     }
-    void mapSize;
   }
 
   private dispose(): void {
