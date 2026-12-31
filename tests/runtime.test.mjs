@@ -233,7 +233,7 @@ test('AnimationController prioritizes hurt and death, and resets cleanly for a n
 });
 
 import { DamageSystem } from '../src/game/systems/DamageSystem.js';
-import { AETHER_NOVA, ETHER_BOLT } from '../src/game/spells/SpellCatalog.ts';
+import { AETHER_NOVA, ETHER_BOLT } from '../src/game/spells/SpellCatalog.js';
 
 test('DamageSystem prevents the same attack token from damaging a target twice', () => {
   const damage = new DamageSystem();
