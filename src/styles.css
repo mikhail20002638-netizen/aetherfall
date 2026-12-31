@@ -438,3 +438,35 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
   accent-color: #77dce8;
   cursor: pointer;
 }
+
+
+.meta-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin: 0 0 16px;
+}
+.meta-stat-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid rgba(122, 194, 216, .14);
+  border-radius: 9px;
+  background: rgba(8, 17, 31, .62);
+}
+.meta-stat-grid span {
+  color: #829cb5;
+  font: 8px 'DM Mono', monospace;
+  letter-spacing: .08em;
+}
+.meta-stat-grid strong {
+  overflow-wrap: anywhere;
+  color: #d7eff8;
+  font: 600 18px 'DM Mono', monospace;
+}
+@media (max-width: 640px) {
+  .meta-stat-grid { grid-template-columns: 1fr; }
+  .meta-stat-grid > div { flex-direction: row; justify-content: space-between; align-items: center; }
+}

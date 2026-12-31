@@ -96,10 +96,6 @@ function App() {
     };
   }, []);
 
-  useEffect(() => {
-    engineRef.current?.setSoundEnabled(soundEnabled);
-  }, [soundEnabled]);
-
   const startGame = () => engineRef.current?.start();
   const restartGame = () => engineRef.current?.restart();
   const returnToMenu = () => {
@@ -117,6 +113,10 @@ function App() {
     const normalized = Math.max(0, Math.min(1, value));
     setVolume(normalized);
     engineRef.current?.setVolume(normalized);
+  };
+  const changeSoundEnabled = (enabled: boolean) => {
+    setSoundEnabled(enabled);
+    engineRef.current?.setSoundEnabled(enabled);
   };
 
   const phase: GamePhase = snapshot.phase;
@@ -175,7 +175,7 @@ function App() {
             <div className="top-actions">
               <button
                 className="icon-button"
-                onClick={() => setSoundEnabled((enabled) => !enabled)}
+                onClick={() => changeSoundEnabled(!soundEnabled)}
                 aria-label={soundEnabled ? 'Выключить звук' : 'Включить звук'}
                 title={soundEnabled ? 'Звук включён' : 'Звук выключен'}
               >
@@ -261,6 +261,11 @@ function App() {
                 <h2>Лавка Хранителя</h2>
                 <p className="modal-copy">Печати сохраняются между забегами. Купленные улучшения усиливают мага с самого начала следующего испытания.</p>
                 <div className="meta-balance"><span>ТВОИ ПЕЧАТИ ЭФИРА</span><strong>{snapshot.meta.sigils}</strong></div>
+                <div className="meta-stat-grid">
+                  <div><span>ЗАВЕРШЕНО ЗАБЕГОВ</span><strong>{snapshot.meta.completedRuns}</strong></div>
+                  <div><span>РАССЕЯНО СУЩНОСТЕЙ</span><strong>{snapshot.meta.totalKills}</strong></div>
+                  <div><span>ЛУЧШИЙ РЕЗУЛЬТАТ</span><strong>{snapshot.meta.bestScore.toLocaleString('ru-RU')}</strong></div>
+                </div>
                 <div className="meta-upgrade-grid">
                   {snapshot.meta.upgrades.map((upgrade) => (
                     <article className="meta-upgrade-tile" key={upgrade.id}>
@@ -334,7 +339,7 @@ function App() {
                     <strong>Звук</strong>
                     <span>{soundEnabled ? 'ВКЛЮЧЁН' : 'ВЫКЛЮЧЕН'}</span>
                   </div>
-                  <button className="upgrade-purchase settings-sound-toggle" onClick={() => setSoundEnabled((enabled) => !enabled)}>
+                  <button className="upgrade-purchase settings-sound-toggle" onClick={() => changeSoundEnabled(!soundEnabled)}>
                     {soundEnabled ? 'Выключить звуковые эффекты' : 'Включить звуковые эффекты'}
                   </button>
                   <label className="volume-control">

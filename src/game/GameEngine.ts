@@ -332,6 +332,8 @@ export class GameEngine {
     this.dashTime = 0;
     this.invulnerability = 0;
     this.gameTime = 0;
+    this.aimPoint.set(0, 0, 7);
+    this.playerCore.rotation.set(0, 0, 0);
     this.camera.position.set(0, 25, 27);
     this.camera.lookAt(0, 0, 0);
     this.input.clear();
