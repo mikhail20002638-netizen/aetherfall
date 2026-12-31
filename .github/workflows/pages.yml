@@ -52,6 +52,15 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Browser smoke tests
         run: npm run test:e2e
+      - name: Upload browser test report
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aetherfall-playwright-report-${{ github.run_number }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
       - name: Check GitHub Pages configuration
         if: github.event_name == 'push'
         id: pages
@@ -83,12 +92,3 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
-      - name: Upload browser test report on failure
-        if: failure() && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v4
-        with:
-          name: aetherfall-playwright-report
-          path: |
-            playwright-report/
-            test-results/
-          if-no-files-found: ignore
