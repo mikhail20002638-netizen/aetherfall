@@ -163,7 +163,7 @@ function App() {
   const phase: GamePhase = snapshot.phase;
 
   return (
-    <main className="game-shell">
+    <main className="game-shell" onContextMenu={(event) => event.preventDefault()}>
       <div className="world-canvas" ref={hostRef} />
       <div className="world-vignette" />
       <div className="ambient-grain" />
@@ -488,9 +488,11 @@ function App() {
               </div>
               <div className="hint-pill">
                 <span className="mouse-key">ЛКМ</span>
+                <span className="keycap wide-key">SPACE</span>
                 <span className="hint-label">{ru.cast}</span>
               </div>
               <div className="hint-pill">
+                <span className="mouse-key">ПКМ</span>
                 <span className="keycap">E</span>
                 <span className="hint-label">Эфирный импульс</span>
               </div>
