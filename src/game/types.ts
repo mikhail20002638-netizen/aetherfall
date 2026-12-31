@@ -1,9 +1,11 @@
+import type { UpgradeId } from './progression/UpgradeCatalog.js';
+
 export type GamePhase = 'menu' | 'playing' | 'paused' | 'upgrade' | 'game-over';
 
 export type SignalTone = 'info' | 'success' | 'danger';
 
 export interface UpgradeChoice {
-  id: string;
+  id: UpgradeId;
   name: string;
   description: string;
 }
