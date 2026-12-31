@@ -147,6 +147,8 @@ export class GameEngine {
   private lastSnapshotAt = 0;
   private lastSnapshotPhase: GamePhase = 'menu';
   private disposed = false;
+  private menuVisualTime = 0;
+  private lastMenuFrameAt = 0;
 
   constructor(
     private readonly host: HTMLElement,
@@ -307,6 +309,7 @@ export class GameEngine {
     this.player.position.set(0, 0, 0);
     this.player.rotation.set(0, 0, 0);
     this.animationController.reset();
+    this.loadedWizardModel?.play('idle', 0);
     this.maxHealth = 100;
     this.maxMana = 100;
     this.manaRegeneration = 9.5;
@@ -991,6 +994,7 @@ export class GameEngine {
     }
 
     this.animationController.trigger('cast');
+    this.loadedWizardModel?.play('cast');
     this.playTone(260, 0.28, 'sawtooth');
     this.onSignal({
       type: 'toast',
@@ -1151,7 +1155,9 @@ export class GameEngine {
       this.disposePostProcessing();
       this.quality = 'medium';
       this.metaProgression.setQuality('medium');
+      this.worldEnvironment?.setQuality('medium');
       this.renderer.setPixelRatio(this.pixelRatioForQuality());
+      this.configureShadowQuality();
       this.resize();
     }
   }
@@ -1164,6 +1170,24 @@ export class GameEngine {
   }
 
   private renderFrame(): void {
+    if (this.phase === 'menu') {
+      const now = performance.now() / 1000;
+      const rawDelta = this.lastMenuFrameAt > 0 ? now - this.lastMenuFrameAt : 0;
+      const delta = Math.min(0.05, Math.max(0, rawDelta));
+      this.lastMenuFrameAt = now;
+      this.menuVisualTime += delta;
+      this.worldEnvironment?.update(this.menuVisualTime, delta);
+      this.wizardVisual?.update(delta, this.menuVisualTime);
+      this.animationController.update(delta, this.menuVisualTime);
+      this.loadedWizardModel?.update(delta);
+      this.camera.position.x = Math.sin(this.menuVisualTime * 0.13) * 0.42;
+      this.camera.position.y = 25 + Math.sin(this.menuVisualTime * 0.17) * 0.18;
+      this.cameraLookAt.set(0, 0, 0);
+      this.camera.lookAt(this.cameraLookAt);
+    } else {
+      this.lastMenuFrameAt = 0;
+    }
+
     if (!this.composer) {
       this.renderer.render(this.scene, this.camera);
       return;
@@ -1177,7 +1201,9 @@ export class GameEngine {
       this.disposePostProcessing();
       this.quality = 'medium';
       this.metaProgression.setQuality('medium');
+      this.worldEnvironment?.setQuality('medium');
       this.renderer.setPixelRatio(this.pixelRatioForQuality());
+      this.configureShadowQuality();
       this.resize();
       this.renderer.render(this.scene, this.camera);
       this.emitSnapshot(true);
