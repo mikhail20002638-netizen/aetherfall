@@ -231,3 +231,41 @@ test('AnimationController prioritizes hurt and death, and resets cleanly for a n
   assert.ok(Math.abs(rig.torso.rotation.x) < 1e-9);
   assert.ok(Number.isFinite(rig.staff.rotation.z));
 });
+
+import { DamageSystem } from '../src/game/systems/DamageSystem.js';
+import { AETHER_NOVA, ETHER_BOLT } from '../src/game/spells/SpellCatalog.ts';
+
+test('DamageSystem prevents the same attack token from damaging a target twice', () => {
+  const damage = new DamageSystem();
+  const target = { health: 60 };
+  const attack = damage.createAttackToken();
+  assert.equal(damage.apply(target, 20, attack), true);
+  assert.equal(target.health, 40);
+  assert.equal(damage.apply(target, 20, attack), false);
+  assert.equal(target.health, 40);
+  assert.equal(damage.apply(target, 50, damage.createAttackToken()), true);
+  assert.equal(target.health, 0);
+  assert.equal(damage.apply(target, 1, damage.createAttackToken()), false);
+});
+
+test('DamageSystem rejects invalid damage and invalid targets without mutation', () => {
+  const damage = new DamageSystem();
+  const target = { health: 50 };
+  const token = damage.createAttackToken();
+  assert.equal(damage.apply(target, 0, token), false);
+  assert.equal(damage.apply(target, Number.NaN, token), false);
+  assert.equal(damage.apply(target, -10, token), false);
+  assert.equal(damage.apply({ health: Number.NaN }, 10, damage.createAttackToken()), false);
+  assert.equal(target.health, 50);
+});
+
+test('Spell catalog defines bounded resource costs, cooldowns and hit sizes', () => {
+  assert.equal(ETHER_BOLT.kind, 'projectile');
+  assert.ok(ETHER_BOLT.manaCost > 0 && ETHER_BOLT.cooldownSeconds > 0);
+  assert.ok(ETHER_BOLT.damage > 0 && ETHER_BOLT.speed > 0);
+  assert.ok(ETHER_BOLT.radius > 0 && ETHER_BOLT.lifetimeSeconds > 0);
+  assert.equal(AETHER_NOVA.kind, 'area');
+  assert.ok(AETHER_NOVA.manaCost > ETHER_BOLT.manaCost);
+  assert.ok(AETHER_NOVA.cooldownSeconds > ETHER_BOLT.cooldownSeconds);
+  assert.ok(AETHER_NOVA.radius > 0 && AETHER_NOVA.effectDurationSeconds > 0);
+});
