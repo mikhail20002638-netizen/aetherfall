@@ -244,41 +244,29 @@ export class WizardBuilder {
       boots.add(boot, toe);
     }
 
-    const staffCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, -0.96, 0),
-      new THREE.Vector3(-0.03, -0.2, 0.01),
-      new THREE.Vector3(0.04, 0.5, -0.02),
-      new THREE.Vector3(0.16, 1.22, 0),
-      new THREE.Vector3(0.06, 1.52, 0),
-    ]);
-    const staffShaft = this.mesh(new THREE.TubeGeometry(staffCurve, 36, 0.052, 9, false), darkCloth, 'wizard-curved-staff');
-    const staffGrip = this.mesh(new THREE.LatheGeometry([
-      new THREE.Vector2(0.07, 0), new THREE.Vector2(0.08, 0.06), new THREE.Vector2(0.06, 0.42), new THREE.Vector2(0.075, 0.5),
-    ], 12), gold, 'wizard-staff-grip');
-    staffGrip.position.y = -0.3;
-    const staffCrystal = this.mesh(new THREE.OctahedronGeometry(0.29, 2), crystal, 'player-core');
-    staffCrystal.scale.set(0.72, 1.24, 0.72);
-    staffCrystal.position.set(0.14, 1.42, 0);
-    const staffHaloA = this.mesh(new THREE.TorusGeometry(0.38, 0.035, 8, 40), gold, 'wizard-staff-halo-a');
-    staffHaloA.position.copy(staffCrystal.position);
-    staffHaloA.rotation.x = Math.PI / 2;
-    const staffHaloB = this.mesh(new THREE.TorusGeometry(0.28, 0.022, 7, 40), eyes, 'wizard-staff-halo-b');
-    staffHaloB.position.copy(staffCrystal.position);
-    staffHaloB.rotation.y = 0.7;
-    const staffProngs = new THREE.Group();
-    staffProngs.name = 'wizard-staff-prongs';
-    for (let index = 0; index < 4; index += 1) {
-      const angle = (Math.PI * 2 * index) / 4;
-      const prong = this.mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
-        new THREE.Vector3(Math.cos(angle) * 0.15, 1.12, Math.sin(angle) * 0.15),
-        new THREE.Vector3(Math.cos(angle) * 0.28, 1.32, Math.sin(angle) * 0.28),
-        new THREE.Vector3(Math.cos(angle) * 0.22, 1.62, Math.sin(angle) * 0.22),
-      ]), 12, 0.025, 6, false), gold, 'wizard-staff-prong');
-      staffProngs.add(prong);
+    const focusCrystal = this.mesh(new THREE.OctahedronGeometry(0.3, 2), crystal, 'wizard-floating-focus-crystal');
+    focusCrystal.scale.set(0.76, 1.24, 0.76);
+    const focusHaloA = this.mesh(new THREE.TorusGeometry(0.39, 0.035, 8, 48), gold, 'wizard-focus-halo-a');
+    focusHaloA.rotation.x = Math.PI / 2;
+    const focusHaloB = this.mesh(new THREE.TorusGeometry(0.3, 0.022, 7, 40), eyes, 'wizard-focus-halo-b');
+    focusHaloB.rotation.y = Math.PI / 3;
+    focusHaloB.rotation.x = Math.PI / 4;
+    const focusHaloC = this.mesh(new THREE.TorusGeometry(0.49, 0.016, 6, 48), liningMaterial, 'wizard-focus-halo-c');
+    focusHaloC.rotation.y = Math.PI / 2;
+    const focusMount = new THREE.Group();
+    focusMount.name = 'wizard-floating-focus-mount';
+    for (let index = 0; index < 6; index += 1) {
+      const angle = (Math.PI * 2 * index) / 6;
+      const shard = this.mesh(
+        new THREE.OctahedronGeometry(0.085, 1),
+        index % 2 === 0 ? gold : crystal,
+        'wizard-focus-orbiting-shard',
+      );
+      shard.position.set(Math.cos(angle) * 0.56, Math.sin(angle * 2) * 0.16, Math.sin(angle) * 0.56);
+      focusMount.add(shard);
     }
     staff.position.set(0.25, -0.42, -0.08);
-    staff.add(staffShaft, staffGrip, staffCrystal, staffHaloA, staffHaloB, staffProngs);
-    rightArm.add(staff);
+    staff.add(focusCrystal, focusHaloA, focusHaloB, focusHaloC, focusMount);    rightArm.add(staff);
 
     const amuletChain = this.mesh(new THREE.TorusGeometry(0.13, 0.018, 6, 32), gold, 'wizard-amulet-chain');
     amuletChain.position.set(0, 1.22, 0.49);
