@@ -208,20 +208,17 @@ export class GameEngine {
     this.warningMaterial = this.makeBasic({ color: 0xff5b83, transparent: true, opacity: 0.78, side: THREE.DoubleSide });
     this.projectileMaterial = this.makeBasic({ color: 0x8af6ff, transparent: true, opacity: 0.96 });
     this.particleMaterial = this.makeBasic({ color: 0x8af6ff, transparent: true, opacity: 0.9 });
-    this.playerCoreMaterial = this.makeStandard({
-      color: 0x7ef4ff,
-      roughness: 0.18,
-      metalness: 0.25,
-      emissive: 0x1bbbd0,
-      emissiveIntensity: 2.3,
-    });
-
     this.createWorld();
     const wizardRig = this.createPlayer();
     this.player = wizardRig.root;
     this.animationController = new AnimationController(wizardRig);
     this.scene.add(this.player);
-    this.playerCore = this.player.getObjectByName('player-core') as THREE.Mesh;
+    const focusMesh = this.player.getObjectByName('wizard-floating-focus-crystal');
+    if (!(focusMesh instanceof THREE.Mesh) || !(focusMesh.material instanceof THREE.MeshStandardMaterial)) {
+      throw new Error('Процедурная модель мага не содержит корректный эфирный фокус.');
+    }
+    this.playerCore = focusMesh;
+    this.playerCoreMaterial = focusMesh.material;
     void this.loadOptionalWizardModel();
     this.createPools();
     const novaGeometry = this.trackGeometry(new THREE.RingGeometry(0.65, 0.82, 64));
@@ -1108,9 +1105,18 @@ export class GameEngine {
         instance.dispose();
         return;
       }
-      this.loadedWizardModel = instance;
-      if (this.wizardVisual) this.wizardVisual.proceduralRoot.visible = false;
+
+      const staff = this.wizardVisual?.rig.staff;
+      if (!staff || !instance.attachToSocket('RightHand', staff)) {
+        instance.dispose();
+        return;
+      }
+
+      staff.position.set(0.02, -0.12, 0.06);
+      staff.rotation.set(0, 0, 0);
       this.player.add(instance.root);
+      if (this.wizardVisual) this.wizardVisual.proceduralRoot.visible = false;
+      this.loadedWizardModel = instance;
       instance.play('idle', 0);
     } catch {
       // The bundled procedural wizard remains the complete offline fallback.
@@ -1292,7 +1298,13 @@ export class GameEngine {
   };
 
   private readonly handlePointerDown = (event: PointerEvent): void => {
-    if (event.button !== 0 || this.phase !== 'playing') return;
+    if (this.phase !== 'playing') return;
+    if (event.button === 2) {
+      event.preventDefault();
+      this.castNova();
+      return;
+    }
+    if (event.button !== 0) return;
     this.handlePointerMove(event);
     this.cast();
   };
