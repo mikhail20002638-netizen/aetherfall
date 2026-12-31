@@ -77,7 +77,14 @@ function App() {
     if (!bridge) return;
     let mounted = true;
     void bridge.getWindowState().then((state) => {
-      if (mounted) setDesktopFullscreen(state.fullscreen);
+      if (!mounted) return;
+      setDesktopFullscreen(state.fullscreen);
+      const presets = ['1280x720', '1600x900', '1920x1080', '2560x1440'] as const;
+      const matched = presets.find((preset) => {
+        const [width, height] = preset.split('x').map(Number);
+        return state.bounds?.width === width && state.bounds?.height === height;
+      });
+      setDesktopResolution(matched ?? 'native');
     });
     const unsubscribe = bridge.onWindowState((state) => setDesktopFullscreen(state.fullscreen));
     return () => {
