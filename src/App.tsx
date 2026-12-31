@@ -19,6 +19,7 @@ import { GameRuntime } from './game/GameRuntime';
 import type { GamePhase, GameSignal, GameSnapshot } from './game/types';
 import { ru } from './game/locale';
 import type { UpgradeId } from './game/progression/UpgradeCatalog.js';
+import type { MetaUpgradeId } from './game/types';
 
 const initialSnapshot: GameSnapshot = {
   level: 1,
@@ -34,6 +35,15 @@ const initialSnapshot: GameSnapshot = {
   bestScore: 0,
   wave: 0,
   enemies: 0,
+  meta: {
+    sigils: 0,
+    bestScore: 0,
+    completedRuns: 0,
+    totalKills: 0,
+    settings: { soundEnabled: true },
+    upgrades: [],
+    codex: [],
+  },
 };
 
 function meterValue(value: number, max: number): number {
@@ -47,6 +57,7 @@ function App() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [signal, setSignal] = useState<GameSignal | null>(null);
   const [engineError, setEngineError] = useState<string | null>(null);
+  const [menuPanel, setMenuPanel] = useState<'shop' | 'codex' | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -56,7 +67,10 @@ function App() {
     try {
       engine = new GameRuntime(
         host,
-        (nextSnapshot) => setSnapshot(nextSnapshot),
+        (nextSnapshot) => {
+          setSnapshot(nextSnapshot);
+          setSoundEnabled(nextSnapshot.meta.settings.soundEnabled);
+        },
         (nextSignal) => {
           setSignal(nextSignal);
           if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
@@ -86,6 +100,7 @@ function App() {
   const restartGame = () => engineRef.current?.restart();
   const togglePause = () => engineRef.current?.togglePause();
   const chooseUpgrade = (id: UpgradeId) => engineRef.current?.chooseUpgrade(id);
+  const purchaseMetaUpgrade = (id: MetaUpgradeId) => engineRef.current?.purchaseMetaUpgrade(id);
 
   const phase: GamePhase = snapshot.phase;
 
@@ -201,12 +216,71 @@ function App() {
                 Мир раскололся. Между осколками реальности остался лишь тонкий след света.
                 <br />Ты — последний хранитель, способный удержать его.
               </p>
-              <button className="primary-button" onClick={startGame}>
+              <button className="primary-button" onClick={() => { setMenuPanel(null); startGame(); }}>
                 <span className="button-icon"><Play size={16} fill="currentColor" /></span>
                 <span>{ru.start}</span>
                 <ChevronRight className="button-arrow" size={17} />
               </button>
+              <div className="menu-secondary-actions">
+                <button className="secondary-button" onClick={() => setMenuPanel('shop')}>
+                  <Sparkles size={14} /> Лавка Хранителя
+                </button>
+                <button className="secondary-button" onClick={() => setMenuPanel('codex')}>
+                  <CircleHelp size={14} /> Кодекс
+                </button>
+              </div>
               <p className="intro-footnote"><Moon size={12} /> ОДНА ИСКРА МОЖЕТ ИЗМЕНИТЬ ХОД ВЕЧНОСТИ</p>
+            </section>
+          )}
+
+          {phase === 'menu' && menuPanel === 'shop' && (
+            <section className="modal-backdrop meta-backdrop">
+              <div className="modal-card meta-library-card">
+                <div className="modal-emblem"><Sparkles size={22} /></div>
+                <p className="eyebrow">ПОСТОЯННАЯ ПРОГРЕССИЯ</p>
+                <h2>Лавка Хранителя</h2>
+                <p className="modal-copy">Печати сохраняются между забегами. Купленные улучшения усиливают мага с самого начала следующего испытания.</p>
+                <div className="meta-balance"><span>ТВОИ ПЕЧАТИ ЭФИРА</span><strong>{snapshot.meta.sigils}</strong></div>
+                <div className="meta-upgrade-grid">
+                  {snapshot.meta.upgrades.map((upgrade) => (
+                    <article className="meta-upgrade-tile" key={upgrade.id}>
+                      <span className="upgrade-index">ПОСТОЯННОЕ УСИЛЕНИЕ</span>
+                      <strong>{upgrade.title}</strong>
+                      <span className="upgrade-description">{upgrade.description}</span>
+                      <span className="meta-rank">Ранг {upgrade.rank} / {upgrade.maxRank}</span>
+                      <button
+                        className="upgrade-purchase"
+                        disabled={upgrade.nextCost === null || snapshot.meta.sigils < upgrade.nextCost}
+                        onClick={() => purchaseMetaUpgrade(upgrade.id)}
+                      >
+                        {upgrade.nextCost === null ? 'Максимальный ранг' : 'Улучшить · ' + upgrade.nextCost + ' печ.'}
+                      </button>
+                    </article>
+                  ))}
+                </div>
+                <button className="text-button" onClick={() => setMenuPanel(null)}>Вернуться в главное меню</button>
+              </div>
+            </section>
+          )}
+
+          {phase === 'menu' && menuPanel === 'codex' && (
+            <section className="modal-backdrop meta-backdrop">
+              <div className="modal-card meta-library-card">
+                <div className="modal-emblem"><CircleHelp size={22} /></div>
+                <p className="eyebrow">АРХИВ ЭФИРНОГО РАЗЛОМА</p>
+                <h2>Кодекс</h2>
+                <p className="modal-copy">Новые записи открываются при знакомстве с заклинаниями и встрече с неизвестными сущностями.</p>
+                <div className="codex-grid">
+                  {snapshot.meta.codex.map((entry) => (
+                    <article className={'codex-entry' + (entry.discovered ? ' codex-discovered' : '')} key={entry.id}>
+                      <span className="upgrade-index">{entry.category === 'spell' ? 'ЗАКЛИНАНИЕ' : 'СУЩНОСТЬ'}</span>
+                      <strong>{entry.title}</strong>
+                      <span className="upgrade-description">{entry.description}</span>
+                    </article>
+                  ))}
+                </div>
+                <button className="text-button" onClick={() => setMenuPanel(null)}>Вернуться в главное меню</button>
+              </div>
             </section>
           )}
 
@@ -289,6 +363,7 @@ function App() {
                   <div><span>ОСКОЛКИ</span><strong>{snapshot.score.toLocaleString('ru-RU')}</strong></div>
                   <div><span>ДОСТИГНУТАЯ ВОЛНА</span><strong>{snapshot.wave}</strong></div>
                   <div><span>РЕКОРД</span><strong>{snapshot.bestScore.toLocaleString('ru-RU')}</strong></div>
+                <div><span>ПЕЧАТИ</span><strong>{snapshot.meta.sigils}</strong></div>
                 </div>
                 <button className="primary-button modal-primary" onClick={restartGame}>
                   <span className="button-icon"><RotateCcw size={15} /></span>
@@ -299,7 +374,7 @@ function App() {
             </section>
           )}
 
-          {signal && phase === 'playing' && (
+          {signal && (phase === 'playing' || (phase === 'menu' && menuPanel !== null)) && (
             <div className={'toast toast-' + signal.tone} role="status">
               <span className="toast-dot" />
               {signal.text}
