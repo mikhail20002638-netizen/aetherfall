@@ -83,6 +83,14 @@ test('starts a run, pauses, changes settings without resuming, then resumes clea
   await page.getByRole('button', { name: 'Войти в разлом' }).click();
   await expect(page.getByRole('button', { name: 'Пауза' })).toBeVisible();
 
+  // Let at least several simulation frames run before the first pause.
+  await page.waitForTimeout(400);
+  await expectNoPageErrors(page);
+
+  await page.mouse.click(900, 450, { button: 'right' });
+  await expect(page.locator('.toast')).toContainText('Эфирный импульс', { timeout: 5_000 });
+  await expectNoPageErrors(page);
+
   await page.keyboard.press('Escape');
   await expect(page.getByRole('heading', { name: 'Пауза' })).toBeVisible();
 
