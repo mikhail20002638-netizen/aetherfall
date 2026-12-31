@@ -4,6 +4,36 @@ export type GamePhase = 'menu' | 'playing' | 'paused' | 'upgrade' | 'game-over';
 
 export type SignalTone = 'info' | 'success' | 'danger';
 
+export type MetaUpgradeId = 'vitality' | 'reservoir' | 'spellcraft';
+export type CodexEntryId = 'ether-bolt' | 'aether-nova' | 'stalker' | 'brute' | 'warden';
+
+export interface MetaUpgradeView {
+  id: MetaUpgradeId;
+  title: string;
+  description: string;
+  rank: number;
+  maxRank: number;
+  nextCost: number | null;
+}
+
+export interface CodexEntryView {
+  id: CodexEntryId;
+  category: 'spell' | 'enemy';
+  title: string;
+  description: string;
+  discovered: boolean;
+}
+
+export interface MetaProgressionSnapshot {
+  sigils: number;
+  bestScore: number;
+  completedRuns: number;
+  totalKills: number;
+  settings: { soundEnabled: boolean };
+  upgrades: readonly MetaUpgradeView[];
+  codex: readonly CodexEntryView[];
+}
+
 export interface UpgradeChoice {
   id: UpgradeId;
   name: string;
@@ -15,6 +45,7 @@ export interface GameSnapshot {
   experience: number;
   experienceToNext: number;
   upgradeChoices: readonly UpgradeChoice[];
+  meta: MetaProgressionSnapshot;
   phase: GamePhase;
   health: number;
   maxHealth: number;

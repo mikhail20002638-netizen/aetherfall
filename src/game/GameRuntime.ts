@@ -2,6 +2,7 @@ import { GameEngine } from './GameEngine';
 import { GameBridge } from './runtime/GameBridge';
 import type { SignalListener, SnapshotListener } from './types';
 import type { UpgradeId } from './progression/UpgradeCatalog.js';
+import type { MetaUpgradeId } from './types';
 
 /**
  * Public runtime facade. React receives events and immutable snapshots only;
@@ -29,6 +30,10 @@ export class GameRuntime {
 
   chooseUpgrade(upgradeId: UpgradeId): void {
     this.engine.chooseUpgrade(upgradeId);
+  }
+
+  purchaseMetaUpgrade(upgradeId: MetaUpgradeId): void {
+    this.engine.purchaseMetaUpgrade(upgradeId);
   }
 
   setSoundEnabled(enabled: boolean): void {
