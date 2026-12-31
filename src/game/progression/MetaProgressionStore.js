@@ -32,7 +32,15 @@ function nonNegativeInteger(value, fallback = 0) {
 }
 
 function defaultStorage() {
-  try { return globalThis.localStorage ?? null; } catch { return null; }
+  try {
+    const desktopStorage = globalThis.aetherfallDesktop?.storage;
+    if (desktopStorage && typeof desktopStorage.getItem === 'function' && typeof desktopStorage.setItem === 'function') {
+      return desktopStorage;
+    }
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function createDefaultState() {
