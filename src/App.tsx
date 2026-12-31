@@ -395,6 +395,7 @@ function App() {
                   <div><span>ДОСТИГНУТАЯ ВОЛНА</span><strong>{snapshot.wave}</strong></div>
                   <div><span>РЕКОРД</span><strong>{snapshot.bestScore.toLocaleString('ru-RU')}</strong></div>
                 </div>
+                <p className="banked-reward">В БАНК ДОБАВЛЕНО <strong>+{snapshot.runBankedShards}</strong> ОСКОЛКОВ ПАМЯТИ</p>
                 <button className="primary-button modal-primary" onClick={restartGame}>
                   <span className="button-icon"><RotateCcw size={15} /></span>
                   <span>{ru.restart}</span>
