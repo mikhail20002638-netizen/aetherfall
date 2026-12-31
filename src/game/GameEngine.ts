@@ -1288,8 +1288,24 @@ export class GameEngine {
   }
 
   private renderFrame(): void {
-    if (this.composer) this.composer.render();
-    else this.renderer.render(this.scene, this.camera);
+    if (!this.composer) {
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    try {
+      this.composer.render();
+    } catch {
+      // Shader or render-target failures can surface only on the first frame.
+      // Drop the optional post-processing path and keep the base scene playable.
+      this.disposePostProcessing();
+      this.quality = 'medium';
+      this.metaProgression.setQuality('medium');
+      this.renderer.setPixelRatio(this.pixelRatioForQuality());
+      this.resize();
+      this.renderer.render(this.scene, this.camera);
+      this.emitSnapshot(true);
+    }
   }
 
   private readonly resize = (): void => {
