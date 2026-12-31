@@ -512,3 +512,18 @@ test('MetaProgressionSystem unlocks known Codex entries once and persists sound 
   assert.ok(reloaded.getSnapshot().codexEntries.includes('enemy-warden'));
   assert.equal(reloaded.getSoundEnabled(), false);
 });
+
+test('GameSaveSystem does not overwrite a future-version profile and tolerates unavailable storage', () => {
+  const storage = new MemoryStorage();
+  const futureProfile = JSON.stringify({ version: 99, metaCurrency: 987, bestScore: 654 });
+  storage.setItem(SAVE_KEY, futureProfile);
+  const fallback = new GameSaveSystem(storage).load();
+  assert.equal(fallback.metaCurrency, 0);
+  assert.equal(storage.getItem(SAVE_KEY), futureProfile);
+
+  const unavailable = new GameSaveSystem(null);
+  const safeDefaults = unavailable.load();
+  assert.equal(safeDefaults.version, 1);
+  assert.equal(safeDefaults.bestScore, 0);
+  assert.equal(unavailable.save(safeDefaults), false);
+});
