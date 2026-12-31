@@ -194,7 +194,12 @@ export class GameEngine {
 
     this.gameLoop = new GameLoop(
       (delta) => {
-        if (this.phase === 'playing') this.update(delta);
+        if (this.phase === 'playing') {
+          this.update(delta);
+        } else if (this.phase === 'game-over') {
+          // Keep the terminal pose moving while the actual simulation remains frozen.
+          this.animationController.update(delta, this.gameTime);
+        }
       },
       () => this.renderer.render(this.scene, this.camera),
     );
@@ -286,7 +291,7 @@ export class GameEngine {
 
   private transitionPhase(nextPhase: GamePhase): void {
     this.phase = this.stateMachine.transition(nextPhase);
-    this.pauseManager.setPaused(this.phase !== 'playing');
+    this.pauseManager.setPaused(this.phase === 'menu' || this.phase === 'paused');
   }
 
   private update(delta: number): void {
@@ -298,13 +303,13 @@ export class GameEngine {
     this.mana = Math.min(this.maxMana, this.mana + delta * 9.5);
 
     this.updatePlayer(delta);
-    this.animationController.update(delta, this.gameTime);
     this.updateEnemies(delta);
     this.updateProjectiles(delta);
     this.updateParticles(delta);
     this.updateRelics();
     this.updateCamera(delta);
     this.updateWaveTimer(delta);
+    this.animationController.update(delta, this.gameTime);
     this.emitSnapshot();
   }
 
