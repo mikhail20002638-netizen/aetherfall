@@ -57,20 +57,18 @@ export class InputSystem {
     out.aimX = deadzone(gamepad.axes[2] ?? 0);
     out.aimZ = deadzone(gamepad.axes[3] ?? 0);
 
-    const pressed = (index) => gamepad.buttons[index]?.pressed === true;
-    const edgePressed = (index) => {
-      const current = pressed(index);
+    for (let index = 0; index < 4; index += 1) {
+      const current = gamepad.buttons[index]?.pressed === true;
       const wasPressed = this.previousGamepadButtons[index] === true;
       this.previousGamepadButtons[index] = current;
-      return current && !wasPressed;
-    };
-
-    if (edgePressed(0)) this.castRequested = true;
-    if (edgePressed(1)) this.novaRequested = true;
-    if (edgePressed(2)) this.dashRequested = true;
-    if (edgePressed(3)) this.rewindRequested = true;
+      if (!current || wasPressed) continue;
+      if (index === 0) this.castRequested = true;
+      else if (index === 1) this.novaRequested = true;
+      else if (index === 2) this.dashRequested = true;
+      else if (index === 3) this.rewindRequested = true;
+    }
     for (let index = 4; index < this.previousGamepadButtons.length; index += 1) {
-      this.previousGamepadButtons[index] = pressed(index);
+      this.previousGamepadButtons[index] = gamepad.buttons[index]?.pressed === true;
     }
     return true;
   }

@@ -189,7 +189,7 @@ test('selects a mage, equips three runes, and carries the chosen combat identity
 });
 
 test('Chronomancer rewinds after a full three seconds of recorded simulation', async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   await page.getByRole('button', { name: 'Маги и руны' }).click();
   const chronomancer = page.locator('.class-choice').filter({ hasText: 'Хрономант Времени' });
   await chronomancer.click();

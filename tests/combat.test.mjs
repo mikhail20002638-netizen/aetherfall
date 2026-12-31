@@ -194,6 +194,8 @@ test('ChronoHistory returns a safe position and health from three seconds earlie
     history.record(time, time * 2, -time, 80 + time);
   }
   const out = { time: 0, x: 0, z: 0, health: 0 };
+  assert.equal(history.getAvailableSeconds(6), 3);
+  assert.equal(history.getAvailableSeconds(Number.NaN), 0);
   assert.equal(history.read(3, 6, out), true);
   assert.ok(out.time <= 3);
   assert.ok(out.time >= 2.95);
@@ -208,6 +210,7 @@ test('ChronoHistory rejects short history, non-monotonic samples and corrupt out
   history.record(0, 0, 0, 100);
   history.record(0.1, 1, 0, 100);
   assert.equal(history.read(3, 3.2, out), false);
+  assert.equal(history.getAvailableSeconds(3.2), 0);
   assert.equal(history.record(0.05, 0, 0, 100), false);
   assert.equal(history.record(0.2, Number.NaN, 0, 100), false);
   assert.equal(history.read(0, 1, out), false);

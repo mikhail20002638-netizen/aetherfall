@@ -12,7 +12,13 @@ export class ChronoHistory {
   }
 
   record(time, x, z, health) {
-    if (![time, x, z, health].every(Number.isFinite) || health < 0) return false;
+    if (
+      !Number.isFinite(time) ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(z) ||
+      !Number.isFinite(health) ||
+      health < 0
+    ) return false;
     if (time < this.lastSampleTime) return false;
     if (time - this.lastSampleTime < this.sampleInterval * 0.8) return false;
     const sample = this.samples[this.nextIndex];
@@ -24,6 +30,16 @@ export class ChronoHistory {
     this.count = Math.min(this.capacity, this.count + 1);
     this.lastSampleTime = time;
     return true;
+  }
+
+  getAvailableSeconds(currentTime) {
+    if (!Number.isFinite(currentTime) || this.count < 2) return 0;
+    const newestIndex = (this.nextIndex - 1 + this.capacity) % this.capacity;
+    const oldestIndex = (this.nextIndex - this.count + this.capacity) % this.capacity;
+    const newest = this.samples[newestIndex];
+    const oldest = this.samples[oldestIndex];
+    if (currentTime < newest.time || currentTime - newest.time > this.sampleInterval * 2) return 0;
+    return Math.max(0, Math.min(3, newest.time - oldest.time));
   }
 
   read(secondsAgo, currentTime, out) {

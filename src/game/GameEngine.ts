@@ -1748,6 +1748,7 @@ export class GameEngine {
         heat: this.pyromancerHeat,
         overheatSeconds: this.overheatTimer,
         chronoCooldown: this.chronoCooldown,
+        chronoHistorySeconds: this.chronoHistory.getAvailableSeconds(this.gameTime),
         combo: this.comboSystem.getSnapshot(),
       },
       meta: this.metaProgression.getSnapshot(),

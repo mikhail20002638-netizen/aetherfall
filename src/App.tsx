@@ -287,7 +287,11 @@ function App() {
                   </div>
                 </div>
               </div>
-              <div className="combat-status-panel" aria-label="Боевой стиль">
+              <div
+                className="combat-status-panel"
+                aria-label="Боевой стиль"
+                data-chrono-history={snapshot.combat.chronoHistorySeconds.toFixed(2)}
+              >
                 <div className="combat-status-heading">
                   <span>{MAGE_CLASSES.find((mage) => mage.id === snapshot.combat.classId)?.name ?? 'Маг'}</span>
                   <strong className={'combo-rank combo-rank-' + snapshot.combat.combo.rank.toLowerCase()}>{snapshot.combat.combo.rank}</strong>
@@ -296,7 +300,14 @@ function App() {
                 <div className="combat-status-foot">
                   <span>КОМБО ×{snapshot.combat.combo.multiplier.toFixed(2)}</span>
                   {snapshot.combat.classId === 'pyromancer' && <span>ЖАР {Math.round(snapshot.combat.heat)}%</span>}
-                  {snapshot.combat.classId === 'chronomancer' && <span>Q {snapshot.combat.chronoCooldown > 0 ? snapshot.combat.chronoCooldown.toFixed(1) + 'с' : 'ГОТОВО'}</span>}
+                  {snapshot.combat.classId === 'chronomancer' && (
+                    <span>Q {snapshot.combat.chronoCooldown > 0
+                      ? snapshot.combat.chronoCooldown.toFixed(1) + 'с'
+                      : snapshot.combat.chronoHistorySeconds >= 3
+                        ? 'ГОТОВО'
+                        : 'ЗАПИСЬ ' + snapshot.combat.chronoHistorySeconds.toFixed(1) + '/3с'}
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="record-panel">

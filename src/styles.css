@@ -1161,3 +1161,29 @@ button, a, input, select {
     transform: translateY(-50%);
   }
 }
+
+
+/* Arsenal is a tall scrollable in-game panel; keep its return action reachable. */
+.arsenal-card {
+  height: min(94dvh, 930px);
+  max-height: min(94dvh, 930px);
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 18px;
+  scrollbar-width: thin;
+}
+.arsenal-card > .text-button {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  flex: 0 0 auto;
+  align-self: stretch;
+  justify-content: center;
+  min-height: 42px;
+  margin: 16px -10px -8px;
+  padding: 12px;
+  border-top: 1px solid rgba(238, 199, 133, .2);
+  background: linear-gradient(180deg, rgba(20, 25, 30, .92), rgba(13, 19, 25, .98));
+}

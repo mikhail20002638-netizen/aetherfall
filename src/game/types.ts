@@ -81,6 +81,7 @@ export interface GameSnapshot {
     heat: number;
     overheatSeconds: number;
     chronoCooldown: number;
+    chronoHistorySeconds: number;
     combo: ComboSnapshot;
     boltRunes: readonly RuneId[];
     novaRunes: readonly RuneId[];
