@@ -50,14 +50,12 @@ export class ModelLibrary {
     root.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(root);
     const size = new THREE.Vector3();
-    const min = new THREE.Vector3();
     bounds.getSize(size);
     bounds.getCenter(new THREE.Vector3());
-    bounds.getMin(min);
     const rawHeight = Math.max(0.001, size.y);
     const scale = THREE.MathUtils.clamp(targetHeight / rawHeight, 0.001, 100);
     root.scale.setScalar(scale);
-    root.position.y -= min.y * scale;
+    root.position.y -= bounds.min.y * scale;
     root.updateMatrixWorld(true);
 
     const mixer = new THREE.AnimationMixer(root);
