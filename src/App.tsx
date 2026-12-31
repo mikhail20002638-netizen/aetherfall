@@ -19,7 +19,7 @@ import { GameRuntime } from './game/GameRuntime';
 import type { GamePhase, GameSignal, GameSnapshot } from './game/types';
 import { ru } from './game/locale';
 import type { UpgradeId } from './game/progression/UpgradeCatalog.js';
-import type { MetaUpgradeId } from './game/types';
+import type { MetaUpgradeId, QualityLevel } from './game/types';
 
 const initialSnapshot: GameSnapshot = {
   level: 1,
@@ -55,9 +55,10 @@ function App() {
   const engineRef = useRef<GameRuntime | null>(null);
   const [snapshot, setSnapshot] = useState<GameSnapshot>(initialSnapshot);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [quality, setQuality] = useState<QualityLevel>('medium');
   const [signal, setSignal] = useState<GameSignal | null>(null);
   const [engineError, setEngineError] = useState<string | null>(null);
-  const [menuPanel, setMenuPanel] = useState<'shop' | 'codex' | null>(null);
+  const [menuPanel, setMenuPanel] = useState<'shop' | 'codex' | 'settings' | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -70,6 +71,7 @@ function App() {
         (nextSnapshot) => {
           setSnapshot(nextSnapshot);
           setSoundEnabled(nextSnapshot.meta.settings.soundEnabled);
+          setQuality(nextSnapshot.meta.settings.quality);
         },
         (nextSignal) => {
           setSignal(nextSignal);
@@ -101,6 +103,10 @@ function App() {
   const togglePause = () => engineRef.current?.togglePause();
   const chooseUpgrade = (id: UpgradeId) => engineRef.current?.chooseUpgrade(id);
   const purchaseMetaUpgrade = (id: MetaUpgradeId) => engineRef.current?.purchaseMetaUpgrade(id);
+  const changeQuality = (value: QualityLevel) => {
+    setQuality(value);
+    engineRef.current?.setQuality(value);
+  };
 
   const phase: GamePhase = snapshot.phase;
 
@@ -228,6 +234,9 @@ function App() {
                 <button className="secondary-button" onClick={() => setMenuPanel('codex')}>
                   <CircleHelp size={14} /> Кодекс
                 </button>
+                <button className="secondary-button" onClick={() => setMenuPanel('settings')}>
+                  <Activity size={14} /> Настройки
+                </button>
               </div>
               <p className="intro-footnote"><Moon size={12} /> ОДНА ИСКРА МОЖЕТ ИЗМЕНИТЬ ХОД ВЕЧНОСТИ</p>
             </section>
@@ -278,6 +287,45 @@ function App() {
                       <span className="upgrade-description">{entry.description}</span>
                     </article>
                   ))}
+                </div>
+                <button className="text-button" onClick={() => setMenuPanel(null)}>Вернуться в главное меню</button>
+              </div>
+            </section>
+          )}
+
+          {phase === 'menu' && menuPanel === 'settings' && (
+            <section className="modal-backdrop meta-backdrop">
+              <div className="modal-card meta-library-card settings-card">
+                <div className="modal-emblem"><Activity size={22} /></div>
+                <p className="eyebrow">ПАРАМЕТРЫ СИСТЕМЫ</p>
+                <h2>Настройки</h2>
+                <p className="modal-copy">Выбери баланс между качеством картинки и производительностью. Изменения применяются сразу и сохраняются автоматически.</p>
+                <div className="settings-section">
+                  <div className="settings-heading">
+                    <strong>Качество графики</strong>
+                    <span>ТЕКУЩЕЕ: {quality === 'low' ? 'НИЗКОЕ' : quality === 'high' ? 'ВЫСОКОЕ' : 'СРЕДНЕЕ'}</span>
+                  </div>
+                  <div className="quality-options">
+                    <button className={'quality-option' + (quality === 'low' ? ' quality-selected' : '')} aria-pressed={quality === 'low'} onClick={() => changeQuality('low')}>
+                      <strong>Низкое</strong><span>Максимальная плавность</span>
+                    </button>
+                    <button className={'quality-option' + (quality === 'medium' ? ' quality-selected' : '')} aria-pressed={quality === 'medium'} onClick={() => changeQuality('medium')}>
+                      <strong>Среднее</strong><span>Сбалансированный режим</span>
+                    </button>
+                    <button className={'quality-option' + (quality === 'high' ? ' quality-selected' : '')} aria-pressed={quality === 'high'} onClick={() => changeQuality('high')}>
+                      <strong>Высокое</strong><span>Свечение и эффекты</span>
+                    </button>
+                  </div>
+                  <p className="settings-footnote">На низком качестве ограничивается плотность частиц. На высоком включается дополнительное свечение, если устройство его поддерживает.</p>
+                </div>
+                <div className="settings-section">
+                  <div className="settings-heading">
+                    <strong>Звук</strong>
+                    <span>{soundEnabled ? 'ВКЛЮЧЁН' : 'ВЫКЛЮЧЕН'}</span>
+                  </div>
+                  <button className="upgrade-purchase settings-sound-toggle" onClick={() => setSoundEnabled((enabled) => !enabled)}>
+                    {soundEnabled ? 'Выключить звуковые эффекты' : 'Включить звуковые эффекты'}
+                  </button>
                 </div>
                 <button className="text-button" onClick={() => setMenuPanel(null)}>Вернуться в главное меню</button>
               </div>
