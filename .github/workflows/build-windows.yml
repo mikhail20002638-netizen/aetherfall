@@ -2,8 +2,20 @@ name: Build Windows desktop packages
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
+    paths:
+      - "src/**"
+      - "electron/**"
+      - "assets/**"
+      - "public/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+      - "index.html"
+      - ".github/workflows/build-windows.yml"
   workflow_dispatch:
 
 permissions:
@@ -21,8 +33,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Synchronize npm lockfile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund
       - name: Build Windows installer and portable application
         run: npm run dist:win
       - name: Upload Windows executables
