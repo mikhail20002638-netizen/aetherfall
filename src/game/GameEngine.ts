@@ -774,6 +774,7 @@ export class GameEngine {
       shell.scale.setScalar(archetype.id === 'warden' ? 0.7 : 0.48);
       shell.rotation.set(0.4, 0.2, 0.3);
       group.add(core, shell);
+      this.decorateEnemyCore(core, archetype);
       group.scale.setScalar(archetype.modelScale);
 
       const warning = new THREE.Mesh(this.warningGeometry, this.warningMaterial);
@@ -806,6 +807,81 @@ export class GameEngine {
     });
     this.emitSnapshot(true);
     this.playTone(isBossWave ? 180 : 520, isBossWave ? 0.42 : 0.2, 'triangle');
+  }
+
+  private decorateEnemyCore(
+    core: THREE.Mesh,
+    archetype: Readonly<EnemyArchetype>,
+  ): void {
+    const waistRing = new THREE.Mesh(
+      this.floorRingGeometry,
+      archetype.id === 'stalker' ? this.enemyGlowMaterial : this.projectileMaterial,
+    );
+    waistRing.rotation.x = Math.PI / 2;
+    waistRing.position.y = -0.22;
+    waistRing.scale.setScalar(archetype.id === 'warden' ? 1.34 : archetype.id === 'brute' ? 0.96 : 0.72);
+    core.add(waistRing);
+
+    if (archetype.id === 'stalker') {
+      for (let index = 0; index < 3; index += 1) {
+        const angle = (Math.PI * 2 * index) / 3;
+        const shard = new THREE.Mesh(this.relicGeometry, this.enemyGlowMaterial);
+        shard.scale.set(0.2, 0.42, 0.2);
+        shard.position.set(Math.cos(angle) * 0.78, Math.sin(angle * 2) * 0.16, Math.sin(angle) * 0.78);
+        shard.rotation.set(0.35 + index * 0.2, angle, -0.24);
+        core.add(shard);
+      }
+
+      const eye = new THREE.Mesh(this.projectileGeometry, this.enemyGlowMaterial);
+      eye.scale.setScalar(0.34);
+      eye.position.set(0, 0.08, 0.76);
+      core.add(eye);
+      return;
+    }
+
+    if (archetype.id === 'brute') {
+      for (const side of [-1, 1]) {
+        const shoulder = new THREE.Mesh(this.relicGeometry, this.enemyMaterialB);
+        shoulder.scale.set(0.42, 0.7, 0.36);
+        shoulder.position.set(side * 0.72, 0.36, 0);
+        shoulder.rotation.z = side * -0.28;
+        core.add(shoulder);
+
+        const horn = new THREE.Mesh(this.relicGeometry, this.projectileMaterial);
+        horn.scale.set(0.17, 0.5, 0.17);
+        horn.position.set(side * 0.58, 0.82, 0.08);
+        horn.rotation.z = side * -0.48;
+        core.add(horn);
+      }
+      return;
+    }
+
+    const crownRing = new THREE.Mesh(this.floorRingGeometry, this.enemyGlowMaterial);
+    crownRing.position.y = 0.92;
+    crownRing.scale.setScalar(1.05);
+    core.add(crownRing);
+
+    const verticalHalo = new THREE.Mesh(this.floorRingGeometry, this.projectileMaterial);
+    verticalHalo.position.set(0, 0.18, 0);
+    verticalHalo.scale.setScalar(1.18);
+    core.add(verticalHalo);
+
+    for (let index = 0; index < 6; index += 1) {
+      const angle = (Math.PI * 2 * index) / 6;
+      const crownShard = new THREE.Mesh(
+        this.relicGeometry,
+        index % 2 === 0 ? this.enemyGlowMaterial : this.projectileMaterial,
+      );
+      crownShard.scale.set(0.24, 0.62, 0.24);
+      crownShard.position.set(Math.cos(angle) * 0.72, 1.08, Math.sin(angle) * 0.72);
+      crownShard.rotation.set(0.2, angle, -0.32);
+      core.add(crownShard);
+    }
+
+    const crownTip = new THREE.Mesh(this.relicGeometry, this.enemyGlowMaterial);
+    crownTip.scale.set(0.28, 0.82, 0.28);
+    crownTip.position.y = 1.62;
+    core.add(crownTip);
   }
 
   private defeatEnemy(index: number): void {
