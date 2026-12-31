@@ -26,6 +26,8 @@ export class ArenaBuilder {
   private readonly shadowCasters: THREE.Object3D[] = [];
   private quality: 'low' | 'medium' | 'high' = 'medium';
   private sky: THREE.Mesh | null = null;
+  private grass: THREE.InstancedMesh | null = null;
+  private readonly rotatingGroups: THREE.Object3D[] = [];
   private disposed = false;
 
   private geometry<T extends THREE.BufferGeometry>(geometry: T): T {
@@ -106,6 +108,10 @@ export class ArenaBuilder {
         for (const material of this.animated) setShaderTime(material, worldTime);
         for (const uniform of this.windUniforms) uniform.value = worldTime;
         if (this.sky) this.sky.rotation.y = Math.sin(worldTime * 0.008) * 0.018;
+        for (let index = 0; index < this.rotatingGroups.length; index += 1) {
+          const group = this.rotatingGroups[index];
+          if (group) group.rotation.z += deltaSeconds * (index % 2 === 0 ? 0.08 : -0.055);
+        }
         void deltaSeconds;
       },
       setQuality: (quality) => this.setQuality(quality),
@@ -377,12 +383,12 @@ export class ArenaBuilder {
     });
     this.windUniforms.push(attachWindToStandardMaterial(grassMaterial));
 
-    const grassCount = this.quality === 'low' ? 180 : this.quality === 'medium' ? 460 : 760;
-    const grass = new THREE.InstancedMesh(grassGeometry, grassMaterial, grassCount);
+    const grass = new THREE.InstancedMesh(grassGeometry, grassMaterial, 760);
+    this.grass = grass;
     grass.name = 'eldoria-instanced-wind-grass';
     grass.instanceMatrix.setUsage(THREE.StaticDrawUsage);
     const dummy = new THREE.Object3D();
-    for (let index = 0; index < grassCount; index += 1) {
+    for (let index = 0; index < 760; index += 1) {
       const angle = index * 2.399963;
       const radius = 9.3 + ((index * 37) % 530) / 100;
       dummy.position.set(Math.cos(angle) * radius, 0.04, Math.sin(angle) * radius);
@@ -554,6 +560,7 @@ export class ArenaBuilder {
       portalGroup.add(shard);
     }
     scene.add(portalGroup);
+    this.rotatingGroups.push(portalGroup);
 
     const portalLight = new THREE.PointLight(0x48ded7, 38, 22, 2);
     portalLight.position.set(0, 4.2, -15.4);
@@ -585,6 +592,9 @@ export class ArenaBuilder {
 
   private setQuality(quality: 'low' | 'medium' | 'high'): void {
     this.quality = quality;
+    if (this.grass) {
+      this.grass.count = quality === 'low' ? 180 : quality === 'medium' ? 460 : 760;
+    }
     for (const object of this.shadowCasters) {
       object.traverse((child) => {
         if (child instanceof THREE.Mesh) {
@@ -606,5 +616,7 @@ export class ArenaBuilder {
     this.animated.length = 0;
     this.windUniforms.length = 0;
     this.shadowCasters.length = 0;
+    this.rotatingGroups.length = 0;
+    this.grass = null;
   }
 }
