@@ -424,18 +424,18 @@ export class GameEngine {
           0.045,
           enemy.ai.attackTargetZ,
         );
-        enemy.warning.scale.setScalar(enemy.archetype.attackRadius);
+        enemy.warning.scale.setScalar(enemy.ai.attackRadius);
         enemy.warning.visible = true;
       } else if (event === ENEMY_AI_PHASE.STRIKE) {
         if (enemy.ai.hasAttackTarget) {
           const targetDx = this.player.position.x - enemy.ai.attackTargetX;
           const targetDz = this.player.position.z - enemy.ai.attackTargetZ;
-          const attackRadiusSq = enemy.archetype.attackRadius * enemy.archetype.attackRadius;
+          const attackRadiusSq = enemy.ai.attackRadius * enemy.ai.attackRadius;
           if (
             targetDx * targetDx + targetDz * targetDz <= attackRadiusSq &&
             this.invulnerability <= 0
           ) {
-            this.damagePlayer(enemy.archetype.damage);
+            this.damagePlayer(enemy.ai.attackDamage);
           }
         }
         this.playTone(enemy.archetype.id === 'warden' ? 95 : 150, 0.16, 'sawtooth');
