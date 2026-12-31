@@ -10,6 +10,8 @@ import { InputSystem } from '../src/game/systems/InputSystem.js';
 import { AnimationController } from '../src/game/animation/AnimationController.js';
 import { DamageSystem } from '../src/game/systems/DamageSystem.js';
 import { AETHER_NOVA, ETHER_BOLT } from '../src/game/spells/SpellCatalog.js';
+import { RunProgressionSystem } from '../src/game/progression/RunProgressionSystem.js';
+import { UPGRADE_CATALOG } from '../src/game/progression/UpgradeCatalog.js';
 
 test('SimulationClock starts at zero and clamps large frame deltas', () => {
   const clock = new SimulationClock(0.05);
@@ -345,8 +347,6 @@ test('Warden alternates large and focused attacks with matching warning radius a
   assert.equal(state.timer, ENEMY_ARCHETYPES.warden.secondaryTelegraphSeconds);
 });
 
-import { RunProgressionSystem } from '../src/game/progression/RunProgressionSystem.js';
-import { UPGRADE_CATALOG } from '../src/game/progression/UpgradeCatalog.js';
 
 test('RunProgressionSystem grants levels and offers three distinct upgrade choices', () => {
   const progression = new RunProgressionSystem(UPGRADE_CATALOG, () => 0.25);
@@ -394,7 +394,7 @@ test('RunProgressionSystem enforces stack limits and filters maxed upgrades from
 });
 
 test('RunProgressionSystem resets temporary upgrades, level, experience and XP multiplier for a new run', () => {
-  const progression = new RunProgressionSystem(UPGRADE_CATALOG, () => 0);
+  const progression = new RunProgressionSystem(UPGRADE_CATALOG, () => 0.999999);
   progression.gainExperience(100);
   assert.ok(progression.choose('arcane-bounty'));
   assert.ok(progression.experienceGainMultiplier > 1);
