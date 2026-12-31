@@ -56,6 +56,7 @@ function App() {
   const [snapshot, setSnapshot] = useState<GameSnapshot>(initialSnapshot);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [quality, setQuality] = useState<QualityLevel>('medium');
+  const [volume, setVolume] = useState(0.72);
   const [signal, setSignal] = useState<GameSignal | null>(null);
   const [engineError, setEngineError] = useState<string | null>(null);
   const [menuPanel, setMenuPanel] = useState<'shop' | 'codex' | 'settings' | null>(null);
@@ -72,6 +73,7 @@ function App() {
           setSnapshot(nextSnapshot);
           setSoundEnabled(nextSnapshot.meta.settings.soundEnabled);
           setQuality(nextSnapshot.meta.settings.quality);
+          setVolume(nextSnapshot.meta.settings.volume);
         },
         (nextSignal) => {
           setSignal(nextSignal);
@@ -110,6 +112,11 @@ function App() {
   const changeQuality = (value: QualityLevel) => {
     setQuality(value);
     engineRef.current?.setQuality(value);
+  };
+  const changeVolume = (value: number) => {
+    const normalized = Math.max(0, Math.min(1, value));
+    setVolume(normalized);
+    engineRef.current?.setVolume(normalized);
   };
 
   const phase: GamePhase = snapshot.phase;
@@ -330,6 +337,19 @@ function App() {
                   <button className="upgrade-purchase settings-sound-toggle" onClick={() => setSoundEnabled((enabled) => !enabled)}>
                     {soundEnabled ? 'Выключить звуковые эффекты' : 'Включить звуковые эффекты'}
                   </button>
+                  <label className="volume-control">
+                    <span><strong>Громкость эффектов</strong><b>{Math.round(volume * 100)}%</b></span>
+                    <input
+                      className="volume-range"
+                      type="range"
+                      min="0"
+                      max="1"
+                      step="0.05"
+                      value={volume}
+                      aria-label="Громкость звуковых эффектов"
+                      onChange={(event) => changeVolume(Number(event.currentTarget.value))}
+                    />
+                  </label>
                 </div>
                 <button className="text-button" onClick={() => setMenuPanel(null)}>Вернуться в главное меню</button>
               </div>

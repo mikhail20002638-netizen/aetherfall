@@ -44,6 +44,10 @@ export class GameRuntime {
     this.engine.setQuality(quality);
   }
 
+  setVolume(volume: number): void {
+    this.engine.setVolume(volume);
+  }
+
   setSoundEnabled(enabled: boolean): void {
     this.engine.setSoundEnabled(enabled);
   }

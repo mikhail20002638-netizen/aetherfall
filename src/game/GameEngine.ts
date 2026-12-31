@@ -160,6 +160,7 @@ export class GameEngine {
     this.bestScore = savedProfile.bestScore;
     this.quality = savedProfile.settings.quality;
     this.audioManager.setEnabled(savedProfile.settings.soundEnabled);
+    this.audioManager.setVolume(savedProfile.settings.volume);
     this.applyMetaBonuses();
 
     this.renderer = new THREE.WebGLRenderer({
@@ -431,6 +432,13 @@ export class GameEngine {
   setSoundEnabled(enabled: boolean): void {
     this.audioManager.setEnabled(enabled);
     this.metaProgression.setSoundEnabled(enabled);
+    this.emitSnapshot(true);
+  }
+
+  setVolume(volume: number): void {
+    if (!Number.isFinite(volume)) return;
+    this.audioManager.setVolume(volume);
+    this.metaProgression.setVolume(volume);
     this.emitSnapshot(true);
   }
 
