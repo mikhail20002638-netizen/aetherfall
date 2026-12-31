@@ -146,7 +146,7 @@ export class ArenaBuilder {
 
     const innerCourt = new THREE.Mesh(
       this.geometry(new THREE.ExtrudeGeometry(this.octagon(11.25), {
-        depth: 0.16, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.08, bevelThickness: 0.07,
+        depth: 0.02, bevelEnabled: true, bevelSegments: 1, bevelSize: 0.01, bevelThickness: 0.01,
       })),
       this.textures.createMaterial('sandstone'),
     );
@@ -418,7 +418,7 @@ export class ArenaBuilder {
     }
     scene.add(mossPatches);
 
-    const flowerMaterial = this.basic({ color: 0xf7b7a3, transparent: true, opacity: 0.92, side: THREE.DoubleSide });
+    const flowerMaterial = this.material(new THREE.PointsMaterial({ color: 0xf7b7a3, transparent: true, opacity: 0.92, size: 0.085, sizeAttenuation: true }));
     const petalPositions = new Float32Array(180 * 3);
     for (let index = 0; index < 180; index += 1) {
       petalPositions[index * 3] = Math.sin(index * 71.9) * 18;
