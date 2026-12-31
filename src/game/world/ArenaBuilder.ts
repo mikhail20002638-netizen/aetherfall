@@ -15,6 +15,7 @@ export interface ArenaEnvironment {
   update(worldTime: number, deltaSeconds: number): void;
   setQuality(quality: 'low' | 'medium' | 'high'): void;
   hitProp(startX: number, startZ: number, endX: number, endZ: number, projectileRadius: number, hitPosition: THREE.Vector3): boolean;
+  resetProps(): void;
   dispose(): void;
 }
 
@@ -126,6 +127,7 @@ export class ArenaBuilder {
       setQuality: (quality) => this.setQuality(quality),
       hitProp: (startX, startZ, endX, endZ, projectileRadius, hitPosition) =>
         this.hitProp(startX, startZ, endX, endZ, projectileRadius, hitPosition),
+      resetProps: () => this.resetProps(),
       dispose: () => this.dispose(),
     };
   }
@@ -624,11 +626,18 @@ export class ArenaBuilder {
       const combinedRadius = prop.radius + projectileRadius;
       if (dx * dx + dz * dz > combinedRadius * combinedRadius) continue;
       prop.active = false;
-      prop.group.removeFromParent();
+      prop.group.visible = false;
       hitPosition.set(prop.x, 0.78, prop.z);
       return true;
     }
     return false;
+  }
+
+  private resetProps(): void {
+    for (const prop of this.breakableProps) {
+      prop.active = true;
+      prop.group.visible = true;
+    }
   }
 
   private createPortal(scene: THREE.Scene): void {
