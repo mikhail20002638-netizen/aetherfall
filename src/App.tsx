@@ -19,12 +19,21 @@ import { GameRuntime } from './game/GameRuntime';
 import type { GamePhase, GameSignal, GameSnapshot } from './game/types';
 import { ru } from './game/locale';
 import type { UpgradeId } from './game/progression/UpgradeCatalog.js';
+import type { MetaUpgradeId } from './game/profile/MetaUpgradeCatalog.js';
+import { META_UPGRADE_CATALOG } from './game/profile/MetaUpgradeCatalog.js';
+import { CODEX_ENTRIES } from './game/profile/CodexCatalog.js';
 
 const initialSnapshot: GameSnapshot = {
   level: 1,
   experience: 0,
   experienceToNext: 100,
   upgradeChoices: [],
+  metaCurrency: 0,
+  permanentUpgrades: { vitality: 0, reservoir: 0, flow: 0 },
+  codexEntries: ['mage', 'arena', 'spell-ether-bolt', 'spell-aether-nova'],
+  soundEnabled: true,
+  runBankedShards: 0,
+  stats: { totalRuns: 0, highestWave: 0, bossesDefeated: 0, enemiesDefeated: 0 },
   phase: 'menu',
   health: 100,
   maxHealth: 100,
@@ -47,6 +56,8 @@ function App() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [signal, setSignal] = useState<GameSignal | null>(null);
   const [engineError, setEngineError] = useState<string | null>(null);
+  const [menuTab, setMenuTab] = useState<'home' | 'shop' | 'codex'>('home');
+  const [shopMessage, setShopMessage] = useState('');
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -56,7 +67,10 @@ function App() {
     try {
       engine = new GameRuntime(
         host,
-        (nextSnapshot) => setSnapshot(nextSnapshot),
+        (nextSnapshot) => {
+          setSnapshot(nextSnapshot);
+          setSoundEnabled(nextSnapshot.soundEnabled);
+        },
         (nextSignal) => {
           setSignal(nextSignal);
           if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
@@ -86,6 +100,17 @@ function App() {
   const restartGame = () => engineRef.current?.restart();
   const togglePause = () => engineRef.current?.togglePause();
   const chooseUpgrade = (id: UpgradeId) => engineRef.current?.chooseUpgrade(id);
+  const purchaseMetaUpgrade = (id: MetaUpgradeId) => {
+    const result = engineRef.current?.purchaseMetaUpgrade(id);
+    if (!result) return;
+    if (result.success) {
+      setShopMessage('Покупка совершена. Постоянное улучшение будет действовать в следующих забегах.');
+    } else if (result.reason === 'max-level') {
+      setShopMessage('Это улучшение уже достигло максимального уровня.');
+    } else {
+      setShopMessage('Недостаточно осколков памяти для покупки.');
+    }
+  };
 
   const phase: GamePhase = snapshot.phase;
 
@@ -192,21 +217,101 @@ function App() {
           )}
 
           {phase === 'menu' && (
-            <section className="intro-screen">
-              <div className="intro-kicker"><span /> ХРОНИКИ ПОСЛЕДНЕГО СВЕТА <span /></div>
-              <h1 className="hero-title">AETHER<span>FALL</span></h1>
-              <p className="hero-subtitle">ЭФИРНЫЙ РАЗЛОМ</p>
-              <div className="hero-rule"><span /></div>
-              <p className="hero-copy">
-                Мир раскололся. Между осколками реальности остался лишь тонкий след света.
-                <br />Ты — последний хранитель, способный удержать его.
-              </p>
-              <button className="primary-button" onClick={startGame}>
-                <span className="button-icon"><Play size={16} fill="currentColor" /></span>
-                <span>{ru.start}</span>
-                <ChevronRight className="button-arrow" size={17} />
-              </button>
-              <p className="intro-footnote"><Moon size={12} /> ОДНА ИСКРА МОЖЕТ ИЗМЕНИТЬ ХОД ВЕЧНОСТИ</p>
+            <section className={'intro-screen ' + (menuTab === 'home' ? '' : 'intro-screen-wide')}>
+              {menuTab === 'home' && (
+                <>
+                  <div className="intro-kicker"><span /> ХРОНИКИ ПОСЛЕДНЕГО СВЕТА <span /></div>
+                  <h1 className="hero-title">AETHER<span>FALL</span></h1>
+                  <p className="hero-subtitle">ЭФИРНЫЙ РАЗЛОМ</p>
+                  <div className="hero-rule"><span /></div>
+                  <p className="hero-copy">
+                    Мир раскололся. Между осколками реальности остался лишь тонкий след света.
+                    <br />Ты — последний хранитель, способный удержать его.
+                  </p>
+                  <button className="primary-button" onClick={startGame}>
+                    <span className="button-icon"><Play size={16} fill="currentColor" /></span>
+                    <span>{ru.start}</span>
+                    <ChevronRight className="button-arrow" size={17} />
+                  </button>
+                  <div className="menu-actions">
+                    <button className="menu-secondary" onClick={() => { setMenuTab('shop'); setShopMessage(''); }}>
+                      <span className="menu-secondary-kicker">ЛАВКА ХРАНИТЕЛЯ</span>
+                      <strong>{snapshot.metaCurrency.toLocaleString('ru-RU')} <small>осколков</small></strong>
+                    </button>
+                    <button className="menu-secondary" onClick={() => setMenuTab('codex')}>
+                      <span className="menu-secondary-kicker">АРХИВ РАЗЛОМА</span>
+                      <strong>Кодекс <small>{snapshot.codexEntries.length}/{CODEX_ENTRIES.length}</small></strong>
+                    </button>
+                  </div>
+                  <div className="profile-footnote">
+                    <span>ЗАБЕГОВ: {snapshot.stats.totalRuns}</span>
+                    <span>РЕКОРД: {snapshot.bestScore.toLocaleString('ru-RU')}</span>
+                    <span>ЛУЧШАЯ ВОЛНА: {snapshot.stats.highestWave}</span>
+                  </div>
+                  <p className="intro-footnote"><Moon size={12} /> ОДНА ИСКРА МОЖЕТ ИЗМЕНИТЬ ХОД ВЕЧНОСТИ</p>
+                </>
+              )}
+
+              {menuTab === 'shop' && (
+                <div className="menu-catalog-screen">
+                  <button className="menu-back" onClick={() => setMenuTab('home')}>← На главный экран</button>
+                  <p className="eyebrow">ПОСТОЯННАЯ ПРОГРЕССИЯ</p>
+                  <h2 className="menu-screen-title">Лавка хранителя</h2>
+                  <p className="menu-screen-copy">Осколки памяти сохраняются между забегами. Купленные печати усилят мага навсегда.</p>
+                  <div className="shop-currency">
+                    <span>ТВОЙ ЗАПАС</span>
+                    <strong>{snapshot.metaCurrency.toLocaleString('ru-RU')} <small>осколков памяти</small></strong>
+                  </div>
+                  <div className="shop-list">
+                    {META_UPGRADE_CATALOG.map((upgrade) => {
+                      const level = snapshot.permanentUpgrades[upgrade.id];
+                      const cost = upgrade.baseCost + level * upgrade.costStep;
+                      const maxed = level >= upgrade.maxLevel;
+                      return (
+                        <article className="shop-card" key={upgrade.id}>
+                          <div className="shop-card-top">
+                            <span className="shop-card-level">УРОВЕНЬ {level}/{upgrade.maxLevel}</span>
+                            <strong>{upgrade.name}</strong>
+                            <p>{upgrade.description}</p>
+                            <span className="shop-effect">{upgrade.effectLabel}</span>
+                          </div>
+                          <button
+                            className="shop-buy"
+                            disabled={maxed || snapshot.metaCurrency < cost}
+                            onClick={() => purchaseMetaUpgrade(upgrade.id)}
+                          >
+                            {maxed ? 'Максимум достигнут' : snapshot.metaCurrency < cost ? 'Недостаточно осколков' : 'Купить · ' + cost}
+                          </button>
+                        </article>
+                      );
+                    })}
+                  </div>
+                  {shopMessage && <p className="shop-message" role="status">{shopMessage}</p>}
+                  <p className="upgrade-note">Постоянные бонусы применятся к следующему забегу.</p>
+                </div>
+              )}
+
+              {menuTab === 'codex' && (
+                <div className="menu-catalog-screen codex-screen">
+                  <button className="menu-back" onClick={() => setMenuTab('home')}>← На главный экран</button>
+                  <p className="eyebrow">ЗНАНИЯ О МИРЕ</p>
+                  <h2 className="menu-screen-title">Кодекс разлома</h2>
+                  <p className="menu-screen-copy">Новые записи открываются по мере исследования арены и встреч с существами.</p>
+                  <div className="codex-list">
+                    {CODEX_ENTRIES.map((entry) => {
+                      const unlocked = snapshot.codexEntries.includes(entry.id);
+                      return (
+                        <article className={'codex-entry ' + (unlocked ? '' : 'codex-locked')} key={entry.id}>
+                          <span>{entry.category}</span>
+                          <strong>{unlocked ? entry.title : 'Запись закрыта'}</strong>
+                          <p>{unlocked ? entry.description : 'Эта страница проявится после открытия соответствующей записи.'}</p>
+                        </article>
+                      );
+                    })}
+                  </div>
+                  <p className="upgrade-note">ОТКРЫТО {snapshot.codexEntries.length} ИЗ {CODEX_ENTRIES.length} ЗАПИСЕЙ</p>
+                </div>
+              )}
             </section>
           )}
 
