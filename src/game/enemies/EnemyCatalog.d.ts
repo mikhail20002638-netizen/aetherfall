@@ -12,6 +12,9 @@ export interface EnemyArchetype {
   readonly recoverySeconds: number;
   readonly attackCooldown: number;
   readonly damage: number;
+  readonly secondaryAttackRadius?: number;
+  readonly secondaryDamage?: number;
+  readonly secondaryTelegraphSeconds?: number;
   readonly modelScale: number;
 }
 
