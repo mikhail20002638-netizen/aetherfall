@@ -9,7 +9,7 @@ import { InputSystem } from './systems/InputSystem.js';
 import { CollisionSystem } from './systems/CollisionSystem.js';
 import { MovementSystem } from './systems/MovementSystem.js';
 import { DamageSystem } from './systems/DamageSystem.js';
-import { ETHER_BOLT, AETHER_NOVA } from './spells/SpellCatalog';
+import { ETHER_BOLT, AETHER_NOVA } from './spells/SpellCatalog.js';
 import {
   ARENA_OBSTACLES,
   ARENA_RADIUS,
