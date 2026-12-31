@@ -12,6 +12,7 @@ import { DamageSystem } from '../src/game/systems/DamageSystem.js';
 import { AETHER_NOVA, ETHER_BOLT } from '../src/game/spells/SpellCatalog.js';
 import { RunProgressionSystem } from '../src/game/progression/RunProgressionSystem.js';
 import { UPGRADE_CATALOG } from '../src/game/progression/UpgradeCatalog.js';
+import { MetaProgressionStore } from '../src/game/progression/MetaProgressionStore.js';
 
 test('SimulationClock starts at zero and clamps large frame deltas', () => {
   const clock = new SimulationClock(0.05);
@@ -417,4 +418,102 @@ test('GameStateMachine pauses the run during upgrade selection and resumes after
   assert.throws(() => state.transition('paused'), /Invalid game phase transition/);
   assert.equal(state.transition('playing'), 'playing');
   assert.equal(state.transition('game-over'), 'game-over');
+});
+
+
+function createMemoryStorage(initial = {}) {
+  const values = new Map(Object.entries(initial));
+  return {
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) { values.set(key, String(value)); },
+  };
+}
+
+test('MetaProgressionStore migrates the legacy best score and exposes starter codex entries', () => {
+  const meta = new MetaProgressionStore(createMemoryStorage({ 'aetherfall-best': '1350' }));
+  const snapshot = meta.getSnapshot();
+  assert.equal(snapshot.bestScore, 1350);
+  assert.equal(snapshot.sigils, 0);
+  assert.equal(snapshot.codex.find((entry) => entry.id === 'ether-bolt')?.discovered, true);
+  assert.equal(snapshot.codex.find((entry) => entry.id === 'warden')?.discovered, false);
+});
+
+test('MetaProgressionStore migrates version zero and clamps untrusted save values', () => {
+  const legacy = {
+    version: 0,
+    shards: 17,
+    bestScore: 240,
+    upgrades: { vitality: 99, reservoir: -2, spellcraft: 1.8 },
+    codexUnlocked: ['stalker', 'unknown-entry'],
+    settings: { soundEnabled: false },
+  };
+  const meta = new MetaProgressionStore(createMemoryStorage({ 'aetherfall-meta': JSON.stringify(legacy) }));
+  const snapshot = meta.getSnapshot();
+  assert.equal(snapshot.sigils, 17);
+  assert.equal(snapshot.bestScore, 240);
+  assert.equal(snapshot.upgrades.find((upgrade) => upgrade.id === 'vitality')?.rank, 3);
+  assert.equal(snapshot.upgrades.find((upgrade) => upgrade.id === 'reservoir')?.rank, 0);
+  assert.equal(snapshot.upgrades.find((upgrade) => upgrade.id === 'spellcraft')?.rank, 1);
+  assert.equal(snapshot.settings.soundEnabled, false);
+  assert.equal(snapshot.codex.find((entry) => entry.id === 'stalker')?.discovered, true);
+  assert.equal(snapshot.codex.some((entry) => entry.id === 'unknown-entry'), false);
+});
+
+test('MetaProgressionStore awards persistent currency and tracks lifetime run statistics', () => {
+  const meta = new MetaProgressionStore(createMemoryStorage());
+  const reward = meta.recordRun({ score: 850, kills: 6, wave: 5 });
+  assert.equal(reward, 5);
+  const snapshot = meta.getSnapshot();
+  assert.equal(snapshot.sigils, 5);
+  assert.equal(snapshot.bestScore, 850);
+  assert.equal(snapshot.completedRuns, 1);
+  assert.equal(snapshot.totalKills, 6);
+  meta.recordRun({ score: 300, kills: 2, wave: 1 });
+  assert.equal(meta.getSnapshot().bestScore, 850);
+  assert.equal(meta.getSnapshot().sigils, 6);
+});
+
+test('MetaProgressionStore purchases upgrades atomically and enforces currency and rank limits', () => {
+  const meta = new MetaProgressionStore(createMemoryStorage());
+  assert.equal(meta.purchaseUpgrade('vitality').reason, 'insufficient');
+  meta.recordRun({ kills: 20, wave: 1 });
+  assert.equal(meta.getSnapshot().sigils, 10);
+  assert.deepEqual(meta.purchaseUpgrade('vitality'), { ok: true, reason: 'purchased' });
+  assert.equal(meta.getSnapshot().sigils, 2);
+  assert.deepEqual(meta.getStartingBonuses(), { maxHealth: 10, maxMana: 0, boltDamage: 0 });
+  assert.equal(meta.purchaseUpgrade('not-real').reason, 'unknown');
+  assert.equal(meta.purchaseUpgrade('vitality').reason, 'insufficient');
+
+  meta.recordRun({ kills: 40, wave: 1 });
+  assert.equal(meta.purchaseUpgrade('vitality').ok, true);
+  meta.recordRun({ kills: 60, wave: 1 });
+  assert.equal(meta.purchaseUpgrade('vitality').ok, true);
+  assert.equal(meta.purchaseUpgrade('vitality').reason, 'maxed');
+});
+
+test('MetaProgressionStore persists settings, purchases, and codex unlocks across instances', () => {
+  const storage = createMemoryStorage();
+  const first = new MetaProgressionStore(storage);
+  first.recordRun({ kills: 20, wave: 1 });
+  first.purchaseUpgrade('vitality');
+  first.unlockCodexEntry('warden');
+  first.setSoundEnabled(false);
+
+  const reloaded = new MetaProgressionStore(storage);
+  const snapshot = reloaded.getSnapshot();
+  assert.equal(snapshot.sigils, 2);
+  assert.equal(snapshot.upgrades.find((upgrade) => upgrade.id === 'vitality')?.rank, 1);
+  assert.equal(snapshot.codex.find((entry) => entry.id === 'warden')?.discovered, true);
+  assert.equal(snapshot.settings.soundEnabled, false);
+});
+
+test('MetaProgressionStore survives corrupt JSON and unavailable storage without throwing', () => {
+  const corrupt = new MetaProgressionStore(createMemoryStorage({ 'aetherfall-meta': '{broken json' }));
+  assert.equal(corrupt.getSnapshot().sigils, 0);
+  assert.equal(corrupt.getSnapshot().settings.soundEnabled, true);
+
+  const unavailable = new MetaProgressionStore(null);
+  unavailable.recordRun({ score: 10, kills: 2, wave: 1 });
+  assert.equal(unavailable.getSnapshot().sigils, 1);
+  assert.equal(unavailable.setBestScore(25), true);
 });
