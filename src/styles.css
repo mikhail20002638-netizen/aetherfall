@@ -228,4 +228,5 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
   .modal-card { padding: 28px 22px 24px; }
   .footer-note > span:first-child { max-width: 70%; }
   .build-tag { display: none !important; }
+  .pause-hint { display: none; }
 }
