@@ -14,7 +14,6 @@ import {
   Sparkles,
   Trophy,
   WandSparkles,
-  Zap,
 } from 'lucide-react';
 import { GameEngine } from './game/GameEngine';
 import type { GamePhase, GameSignal, GameSnapshot } from './game/types';

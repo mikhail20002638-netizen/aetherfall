@@ -56,7 +56,6 @@ export class GameEngine {
   private readonly onSnapshot: SnapshotListener;
   private readonly onSignal: SignalListener;
   private readonly player: THREE.Group;
-  private readonly coreMaterial: THREE.MeshStandardMaterial;
   private readonly enemyMaterialA: THREE.MeshStandardMaterial;
   private readonly enemyMaterialB: THREE.MeshStandardMaterial;
   private readonly enemyGlowMaterial: THREE.MeshBasicMaterial;
@@ -127,13 +126,6 @@ export class GameEngine {
     this.projectileGeometry = this.trackGeometry(new THREE.SphereGeometry(0.17, 10, 10));
     this.particleGeometry = this.trackGeometry(new THREE.SphereGeometry(0.055, 6, 6));
 
-    this.coreMaterial = this.makeStandard({
-      color: 0x182b48,
-      roughness: 0.32,
-      metalness: 0.55,
-      emissive: 0x10385a,
-      emissiveIntensity: 0.8,
-    });
     this.enemyMaterialA = this.makeStandard({
       color: 0x48244f,
       roughness: 0.25,
@@ -734,10 +726,15 @@ export class GameEngine {
       starPositions[index * 3 + 2] = (Math.random() - 0.5) * 95;
     }
     starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
-    const stars = new THREE.Points(
-      starGeometry,
-      this.makeBasic({ color: 0x7691bf, transparent: true, opacity: 0.58, size: 0.075, sizeAttenuation: true }),
-    );
+    const starMaterial = new THREE.PointsMaterial({
+      color: 0x7691bf,
+      transparent: true,
+      opacity: 0.58,
+      size: 0.075,
+      sizeAttenuation: true,
+    });
+    this.materials.add(starMaterial);
+    const stars = new THREE.Points(starGeometry, starMaterial);
     this.scene.add(stars);
   }
 
