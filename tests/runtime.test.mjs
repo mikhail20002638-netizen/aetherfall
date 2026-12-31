@@ -339,8 +339,7 @@ test('Warden alternates large and focused attacks with matching warning radius a
   ai.update(state, ENEMY_ARCHETYPES.warden.strikeSeconds, 3);
   ai.update(state, ENEMY_ARCHETYPES.warden.recoverySeconds, 3);
   assert.equal(state.phase, 'approach');
-  ai.update(state, ENEMY_ARCHETYPES.warden.attackCooldown, 3);
-  assert.equal(ai.update(state, 0, 3), ENEMY_AI_PHASE.WINDUP);
+  assert.equal(ai.update(state, ENEMY_ARCHETYPES.warden.attackCooldown, 3), ENEMY_AI_PHASE.WINDUP);
   assert.equal(state.attackRadius, ENEMY_ARCHETYPES.warden.secondaryAttackRadius);
   assert.equal(state.attackDamage, ENEMY_ARCHETYPES.warden.secondaryDamage);
   assert.equal(state.timer, ENEMY_ARCHETYPES.warden.secondaryTelegraphSeconds);
