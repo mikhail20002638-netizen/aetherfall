@@ -51,6 +51,7 @@ const initialSnapshot: GameSnapshot = {
     heat: 0,
     overheatSeconds: 0,
     chronoCooldown: 0,
+    chronoHistorySeconds: 0,
     combo: { score: 0, rank: 'D', multiplier: 1, timeRemaining: 0, lastAction: 'none' },
     boltRunes: [],
     novaRunes: [],
