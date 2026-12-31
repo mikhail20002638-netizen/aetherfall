@@ -238,6 +238,7 @@ export class GameEngine {
     this.novaMesh.position.y = 0.075;
     this.novaMesh.visible = false;
     this.scene.add(this.novaMesh);
+    this.configureShadowQuality();
 
     this.camera.position.set(0, 25, 27);
     this.camera.lookAt(0, 0, 0);
@@ -458,6 +459,7 @@ export class GameEngine {
     this.quality = quality;
     this.metaProgression.setQuality(quality);
     this.renderer.setPixelRatio(this.pixelRatioForQuality());
+    this.configureShadowQuality();
     this.resize();
     this.configurePostProcessing();
     this.emitSnapshot(true);
@@ -776,6 +778,7 @@ export class GameEngine {
       group.add(core, shell);
       this.decorateEnemyCore(core, archetype);
       group.scale.setScalar(archetype.modelScale);
+      this.applyShadowFlags(group);
 
       const warning = new THREE.Mesh(this.warningGeometry, this.warningMaterial);
       warning.rotation.x = -Math.PI / 2;
@@ -1069,6 +1072,15 @@ export class GameEngine {
 
     const moon = new THREE.DirectionalLight(0xb7d8ff, 2.2);
     moon.position.set(-7, 16, 8);
+    moon.castShadow = true;
+    moon.shadow.camera.left = -24;
+    moon.shadow.camera.right = 24;
+    moon.shadow.camera.top = 24;
+    moon.shadow.camera.bottom = -24;
+    moon.shadow.camera.near = 0.5;
+    moon.shadow.camera.far = 60;
+    moon.shadow.bias = -0.00012;
+    moon.shadow.normalBias = 0.035;
     this.scene.add(moon);
 
     const violet = new THREE.PointLight(0x7e4dff, 65, 34, 2);
@@ -1576,6 +1588,34 @@ export class GameEngine {
   private pixelRatioForQuality(): number {
     const cap = this.quality === 'low' ? 1 : this.quality === 'medium' ? 1.5 : 1.75;
     return Math.min(window.devicePixelRatio || 1, cap);
+  }
+
+  private applyShadowFlags(root: THREE.Object3D): void {
+    const enabled = this.quality !== 'low';
+    root.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return;
+      object.castShadow = enabled;
+      object.receiveShadow = enabled;
+    });
+  }
+
+  private configureShadowQuality(): void {
+    const enabled = this.quality !== 'low';
+    const mapSize = this.quality === 'high' ? 2048 : 1024;
+    this.renderer.shadowMap.enabled = enabled;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = enabled;
+
+    this.scene.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        object.castShadow = enabled;
+        object.receiveShadow = enabled;
+      }
+      if (object instanceof THREE.DirectionalLight && object.castShadow) {
+        object.shadow.mapSize.set(mapSize, mapSize);
+        object.shadow.camera.updateProjectionMatrix();
+      }
+    });
   }
 
   private configurePostProcessing(): void {
