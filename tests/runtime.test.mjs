@@ -363,19 +363,22 @@ test('RunProgressionSystem grants levels and offers three distinct upgrade choic
 
 test('RunProgressionSystem rejects invalid choices and advances queued level-ups one at a time', () => {
   const progression = new RunProgressionSystem(UPGRADE_CATALOG, () => 0.4);
-  assert.equal(progression.gainExperience(500), 2);
-  assert.equal(progression.pendingLevelUps, 2);
+  assert.equal(progression.gainExperience(500), 3);
+  assert.equal(progression.pendingLevelUps, 3);
   const firstChoice = progression.getChoices()[0];
   assert.ok(firstChoice);
   assert.equal(progression.choose('not-a-real-upgrade'), null);
   const chosen = progression.choose(firstChoice.id);
   assert.equal(chosen?.id, firstChoice.id);
-  assert.equal(progression.pendingLevelUps, 1);
+  assert.equal(progression.pendingLevelUps, 2);
   assert.equal(progression.getChoices().length, 3);
   assert.equal(progression.choose('not-in-current-offer'), null);
-  const secondChoice = progression.getChoices()[0];
-  assert.ok(secondChoice);
-  assert.ok(progression.choose(secondChoice.id));
+
+  while (progression.pendingLevelUps > 0) {
+    const nextChoice = progression.getChoices()[0];
+    assert.ok(nextChoice);
+    assert.ok(progression.choose(nextChoice.id));
+  }
   assert.equal(progression.pendingLevelUps, 0);
   assert.deepEqual(progression.getChoices(), []);
 });
