@@ -50,12 +50,16 @@ export class ModelLibrary {
     root.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(root);
     const size = new THREE.Vector3();
+    const center = bounds.getCenter(new THREE.Vector3());
     bounds.getSize(size);
-    bounds.getCenter(new THREE.Vector3());
     const rawHeight = Math.max(0.001, size.y);
     const scale = THREE.MathUtils.clamp(targetHeight / rawHeight, 0.001, 100);
     root.scale.setScalar(scale);
-    root.position.y -= bounds.min.y * scale;
+    root.position.set(
+      -center.x * scale,
+      -bounds.min.y * scale,
+      -center.z * scale,
+    );
     root.updateMatrixWorld(true);
 
     const mixer = new THREE.AnimationMixer(root);
@@ -79,7 +83,8 @@ export class ModelLibrary {
         next.enabled = true;
         next.setEffectiveTimeScale(1);
         next.setEffectiveWeight(1);
-        if (state === 'death') next.setLoop(THREE.LoopOnce, 1);
+        next.setLoop(state === 'death' ? THREE.LoopOnce : THREE.LoopRepeat, state === 'death' ? 1 : Infinity);
+        next.clampWhenFinished = state === 'death';
         if (current) next.crossFadeFrom(current, fadeSeconds, true);
         next.play();
         current = next;
