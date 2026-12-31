@@ -12,6 +12,16 @@ import { DamageSystem } from '../src/game/systems/DamageSystem.js';
 import { AETHER_NOVA, ETHER_BOLT } from '../src/game/spells/SpellCatalog.js';
 import { RunProgressionSystem } from '../src/game/progression/RunProgressionSystem.js';
 import { UPGRADE_CATALOG } from '../src/game/progression/UpgradeCatalog.js';
+import { GameSaveSystem, SAVE_KEY } from '../src/game/profile/GameSaveSystem.js';
+import { MetaProgressionSystem } from '../src/game/profile/MetaProgressionSystem.js';
+import { META_UPGRADE_CATALOG } from '../src/game/profile/MetaUpgradeCatalog.js';
+
+class MemoryStorage {
+  constructor() { this.values = new Map(); }
+  getItem(key) { return this.values.get(key) ?? null; }
+  setItem(key, value) { this.values.set(key, String(value)); }
+}
+
 
 test('SimulationClock starts at zero and clamps large frame deltas', () => {
   const clock = new SimulationClock(0.05);
@@ -417,4 +427,88 @@ test('GameStateMachine pauses the run during upgrade selection and resumes after
   assert.throws(() => state.transition('paused'), /Invalid game phase transition/);
   assert.equal(state.transition('playing'), 'playing');
   assert.equal(state.transition('game-over'), 'game-over');
+});
+
+test('GameSaveSystem migrates the legacy best score and creates a versioned profile', () => {
+  const storage = new MemoryStorage();
+  storage.setItem('aetherfall-best', '1234');
+  const save = new GameSaveSystem(storage);
+  const profile = save.load();
+  assert.equal(profile.version, 1);
+  assert.equal(profile.bestScore, 1234);
+  assert.deepEqual(profile.permanentUpgrades, { vitality: 0, reservoir: 0, flow: 0 });
+  assert.ok(profile.codexEntries.includes('mage'));
+  assert.ok(storage.getItem(SAVE_KEY));
+});
+
+test('GameSaveSystem safely recovers corrupt JSON and clamps untrusted fields', () => {
+  const storage = new MemoryStorage();
+  storage.setItem('aetherfall-best', '450');
+  storage.setItem(SAVE_KEY, '{bad-json');
+  const fallback = new GameSaveSystem(storage).load();
+  assert.equal(fallback.bestScore, 450);
+  assert.equal(fallback.metaCurrency, 0);
+
+  storage.setItem(SAVE_KEY, JSON.stringify({
+    version: 1,
+    bestScore: -10,
+    metaCurrency: -99,
+    permanentUpgrades: { vitality: 99, reservoir: -5, flow: 2.8 },
+    settings: { soundEnabled: 'yes' },
+    stats: { totalRuns: -1, highestWave: 12.9 },
+    codexEntries: ['mage', 'mage', 42],
+  }));
+  const normalized = new GameSaveSystem(storage).load();
+  assert.equal(normalized.bestScore, 0);
+  assert.equal(normalized.metaCurrency, 0);
+  assert.deepEqual(normalized.permanentUpgrades, { vitality: 3, reservoir: 0, flow: 2 });
+  assert.equal(normalized.settings.soundEnabled, true);
+  assert.equal(normalized.stats.totalRuns, 0);
+  assert.equal(normalized.stats.highestWave, 12);
+  assert.deepEqual(normalized.codexEntries, ['mage']);
+});
+
+test('MetaProgressionSystem banks shards and persists run statistics', () => {
+  const storage = new MemoryStorage();
+  const system = new MetaProgressionSystem(new GameSaveSystem(storage));
+  assert.equal(system.recordRunEnd({ score: 115, wave: 5, bossesDefeated: 1, enemiesDefeated: 8 }), 23);
+  const reloaded = new MetaProgressionSystem(new GameSaveSystem(storage));
+  const snapshot = reloaded.getSnapshot();
+  assert.equal(snapshot.metaCurrency, 23);
+  assert.equal(snapshot.stats.totalRuns, 1);
+  assert.equal(snapshot.stats.highestWave, 5);
+  assert.equal(snapshot.stats.bossesDefeated, 1);
+  assert.equal(snapshot.stats.enemiesDefeated, 8);
+});
+
+test('MetaProgressionSystem enforces funds and maximum levels for permanent upgrades', () => {
+  const storage = new MemoryStorage();
+  const system = new MetaProgressionSystem(new GameSaveSystem(storage));
+  system.recordRunEnd({ score: 100, wave: 2 });
+  const first = system.purchaseUpgrade('vitality');
+  assert.equal(first?.success, true);
+  assert.equal(first?.cost, 20);
+  assert.equal(first?.level, 1);
+  assert.deepEqual(system.getPermanentBonuses(), { maxHealth: 10, maxMana: 0, manaRegeneration: 0 });
+  assert.equal(system.purchaseUpgrade('reservoir')?.reason, 'insufficient-funds');
+
+  system.recordRunEnd({ score: 500, wave: 4 });
+  assert.equal(system.purchaseUpgrade('vitality')?.level, 2);
+  system.recordRunEnd({ score: 500, wave: 4 });
+  assert.equal(system.purchaseUpgrade('vitality')?.level, 3);
+  system.recordRunEnd({ score: 500, wave: 4 });
+  assert.equal(system.purchaseUpgrade('vitality')?.reason, 'max-level');
+  assert.equal(META_UPGRADE_CATALOG.find((item) => item.id === 'vitality')?.maxLevel, 3);
+});
+
+test('MetaProgressionSystem unlocks known Codex entries once and persists sound settings', () => {
+  const storage = new MemoryStorage();
+  const system = new MetaProgressionSystem(new GameSaveSystem(storage));
+  assert.equal(system.unlockCodexEntry('enemy-warden'), true);
+  assert.equal(system.unlockCodexEntry('enemy-warden'), false);
+  assert.equal(system.unlockCodexEntry('not-a-codex-entry'), false);
+  assert.equal(system.setSoundEnabled(false), true);
+  const reloaded = new MetaProgressionSystem(new GameSaveSystem(storage));
+  assert.ok(reloaded.getSnapshot().codexEntries.includes('enemy-warden'));
+  assert.equal(reloaded.getSoundEnabled(), false);
 });
