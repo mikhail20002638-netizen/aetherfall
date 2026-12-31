@@ -92,10 +92,6 @@ function App() {
     };
   }, []);
 
-  useEffect(() => {
-    engineRef.current?.setSoundEnabled(soundEnabled);
-  }, [soundEnabled]);
-
   const startGame = () => engineRef.current?.start();
   const restartGame = () => engineRef.current?.restart();
   const togglePause = () => engineRef.current?.togglePause();
@@ -168,7 +164,11 @@ function App() {
             <div className="top-actions">
               <button
                 className="icon-button"
-                onClick={() => setSoundEnabled((enabled) => !enabled)}
+                onClick={() => setSoundEnabled((enabled) => {
+                  const nextEnabled = !enabled;
+                  engineRef.current?.setSoundEnabled(nextEnabled);
+                  return nextEnabled;
+                })}
                 aria-label={soundEnabled ? 'Выключить звук' : 'Включить звук'}
                 title={soundEnabled ? 'Звук включён' : 'Звук выключен'}
               >
