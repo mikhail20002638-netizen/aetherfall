@@ -28,6 +28,10 @@ export class GameRuntime {
     this.engine.restart();
   }
 
+  returnToMenu(): void {
+    this.engine.returnToMenu();
+  }
+
   chooseUpgrade(upgradeId: UpgradeId): void {
     this.engine.chooseUpgrade(upgradeId);
   }

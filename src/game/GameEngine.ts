@@ -283,8 +283,7 @@ export class GameEngine {
     }
   }
 
-  restart(): void {
-    if (this.disposed) return;
+  private resetRunState(): void {
     for (const enemy of this.enemies) {
       this.scene.remove(enemy.group);
       this.scene.remove(enemy.warning);
@@ -295,11 +294,14 @@ export class GameEngine {
       projectile.active = false;
       projectile.attackToken = null;
       projectile.mesh.visible = false;
+      projectile.velocity.set(0, 0, 0);
     }
     for (const particle of this.particles) {
       particle.active = false;
       particle.mesh.visible = false;
+      particle.velocity.set(0, 0, 0);
     }
+
     this.player.position.set(0, 0, 0);
     this.player.rotation.set(0, 0, 0);
     this.animationController.reset();
@@ -313,6 +315,7 @@ export class GameEngine {
     this.cooldownMultiplier = 1;
     this.progression.reset();
     this.applyMetaBonuses();
+
     this.runKills = 0;
     this.runRewardClaimed = false;
     this.health = this.maxHealth;
@@ -327,11 +330,26 @@ export class GameEngine {
     this.novaMesh.visible = false;
     this.dashTime = 0;
     this.invulnerability = 0;
+    this.gameTime = 0;
+    this.camera.position.set(0, 25, 27);
+    this.camera.lookAt(0, 0, 0);
     this.input.clear();
+  }
+
+  restart(): void {
+    if (this.disposed) return;
+    this.resetRunState();
     this.transitionPhase('playing');
     this.spawnWave();
     this.emitSnapshot(true);
     this.playTone(440, 0.18, 'triangle');
+  }
+
+  returnToMenu(): void {
+    if (this.disposed || this.phase !== 'game-over') return;
+    this.resetRunState();
+    this.transitionPhase('menu');
+    this.emitSnapshot(true);
   }
 
   private openUpgradePhase(): void {

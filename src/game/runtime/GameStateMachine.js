@@ -3,7 +3,7 @@ const ALLOWED_TRANSITIONS = Object.freeze({
   playing: Object.freeze(['paused', 'upgrade', 'game-over']),
   paused: Object.freeze(['playing', 'game-over']),
   upgrade: Object.freeze(['playing', 'game-over']),
-  'game-over': Object.freeze(['playing']),
+  'game-over': Object.freeze(['playing', 'menu']),
 });
 
 export class GameStateMachine {
