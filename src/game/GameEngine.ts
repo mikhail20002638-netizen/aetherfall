@@ -701,23 +701,6 @@ export class GameEngine {
     }
   }
 
-  private updateRelics(delta: number): void {
-    for (const relic of this.relics) {
-      relic.group.rotation.y += delta * 0.38;
-      relic.group.rotation.z += delta * 0.15;
-      relic.group.position.y = relic.height + Math.sin(this.gameTime * 1.1 + relic.phase) * 0.18;
-    }
-
-    if (this.gateOuterRing) this.gateOuterRing.rotation.z += delta * 0.025;
-    if (this.gateInnerRing) this.gateInnerRing.rotation.z -= delta * 0.11;
-    if (this.gateOrbitRing) this.gateOrbitRing.rotation.z += delta * 0.17;
-    if (this.gateCore) {
-      this.gateCore.rotation.x += delta * 0.42;
-      this.gateCore.rotation.y += delta * 0.68;
-      this.gateCore.position.y = 4.58 + Math.sin(this.gameTime * 1.35) * 0.22;
-    }
-  }
-
   private updateCamera(delta: number): void {
     const targetX = this.player.position.x * 0.34;
     const targetZ = 25.8 + this.player.position.z * 0.34;
