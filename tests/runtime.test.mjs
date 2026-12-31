@@ -458,6 +458,8 @@ test('MetaProgressionStore migrates version zero and clamps untrusted save value
   assert.equal(snapshot.upgrades.find((upgrade) => upgrade.id === 'reservoir')?.rank, 0);
   assert.equal(snapshot.upgrades.find((upgrade) => upgrade.id === 'spellcraft')?.rank, 1);
   assert.equal(snapshot.settings.soundEnabled, false);
+  assert.equal(snapshot.settings.quality, 'high');
+  assert.equal(snapshot.settings.volume, 0.42);
   assert.equal(snapshot.codex.find((entry) => entry.id === 'stalker')?.discovered, true);
   assert.equal(snapshot.codex.some((entry) => entry.id === 'unknown-entry'), false);
 });
@@ -501,6 +503,8 @@ test('MetaProgressionStore persists settings, purchases, and codex unlocks acros
   first.purchaseUpgrade('vitality');
   first.unlockCodexEntry('warden');
   first.setSoundEnabled(false);
+  first.setQuality('high');
+  first.setVolume(0.42);
 
   const reloaded = new MetaProgressionStore(storage);
   const snapshot = reloaded.getSnapshot();
@@ -538,8 +542,9 @@ function createMockAudioContext() {
       const oscillator = {
         type: 'sine',
         frequency: {
-          setValueAtTime() {},
-          exponentialRampToValueAtTime() {},
+          value: 0,
+          setValueAtTime(value) { this.value = value; },
+          exponentialRampToValueAtTime(value) { this.value = value; },
         },
         onended: null,
         started: false,
@@ -585,6 +590,9 @@ test('AudioManager lazily creates sound, respects mute state, and disposes activ
   assert.equal(factoryCalls, 1);
   assert.equal(context.oscillators.length, 1);
   assert.equal(context.oscillators[0]?.started, true);
+  assert.equal(context.gains[1]?.gain.value, 0.72);
+  audio.setVolume(0.31);
+  assert.equal(context.gains[1]?.gain.value, 0.31);
 
   audio.setEnabled(false);
   assert.equal(context.state, 'suspended');
@@ -602,6 +610,7 @@ test('AudioManager lazily creates sound, respects mute state, and disposes activ
   assert.ok(context.oscillators.every((oscillator) => oscillator.stopped && oscillator.disconnected));
   assert.ok(context.gains.every((gain) => gain.disconnected));
   assert.equal(audio.playTone(300, 0.1), false);
+  assert.equal(audio.volume, 0.31);
 });
 
 test('AudioManager rejects invalid frequencies and durations without creating a context', () => {
@@ -615,4 +624,15 @@ test('AudioManager rejects invalid frequencies and durations without creating a 
   assert.equal(audio.playTone(Number.NaN, 0.2), false);
   assert.equal(factoryCalls, 0);
   audio.dispose();
+});
+
+
+test('MetaProgressionStore clamps volume preferences and ignores non-finite updates', () => {
+  const meta = new MetaProgressionStore(createMemoryStorage());
+  assert.equal(meta.setVolume(1.8), true);
+  assert.equal(meta.getSnapshot().settings.volume, 1);
+  assert.equal(meta.setVolume(-0.4), true);
+  assert.equal(meta.getSnapshot().settings.volume, 0);
+  assert.equal(meta.setVolume(Number.NaN), false);
+  assert.equal(meta.getSnapshot().settings.volume, 0);
 });

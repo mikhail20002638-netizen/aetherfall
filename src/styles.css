@@ -416,3 +416,25 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
   .quality-option { min-height: 58px; }
   .settings-heading { align-items: flex-start; flex-direction: column; }
 }
+
+
+.volume-control {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+.volume-control > span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.volume-control strong { color: #b7cde3; font-size: 11px; }
+.volume-control b { color: #a7f2ef; font: 600 10px 'DM Mono', monospace; }
+.volume-range {
+  width: 100%;
+  margin: 0;
+  accent-color: #77dce8;
+  cursor: pointer;
+}
